@@ -4,8 +4,10 @@ from fastapi import FastAPI, Query, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.v1.analytics import router as analytics_router
+from app.api.v1.auth import router as auth_router
 from app.api.v1.complaints import router as complaints_router
 from app.api.v1.occupancy import router as occupancy_router
+from app.api.v1.verification import router as verification_router
 from app.config import settings
 from app.db.store import store
 from app.services.recommender import rank_parking_candidates
@@ -87,6 +89,8 @@ def nearby_parking(
     }
 
 
+app.include_router(auth_router)
+app.include_router(verification_router)
 app.include_router(occupancy_router)
 app.include_router(complaints_router)
 app.include_router(analytics_router)
