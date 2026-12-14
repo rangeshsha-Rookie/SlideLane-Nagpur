@@ -9,6 +9,19 @@
 [![Standard](https://img.shields.io/badge/Open%20Standard-OMF%20CDS%20Aligned-0D9488)](#3-evidence-base--four-module-signal-stack)
 [![Figma](https://img.shields.io/badge/Figma%20Prototype-17%20Screens%20%7C%2048%20Flows-7C3AED)](https://www.figma.com/design/gm3rZTilnTIdP4446eNaKA)
 [![Languages](https://img.shields.io/badge/UI%20Languages-EN%20%7C%20मराठी%20%7C%20हिन्दी-D97706)](#5-uiux-design-system--interactive-figma-prototype)
+[![License: MIT](https://img.shields.io/badge/License-MIT-1E293B)](LICENSE)
+
+---
+
+## In 30 Seconds: How SideLane Works *(For Judges, Civic Officers & Non-Tech Readers)*
+
+* **The Everyday Problem:** In busy Nagpur markets like **Sitabuldi, Dharampeth, and Sadar**, riders park along the main road and choke traffic—even when legal, safe side lanes just `50–100 m` away sit empty. Drivers skip side lanes because they **cannot see where the turn-off is**, **don't know if parking there is legal**, and **fear ₹30–₹50 illegal overcharging, dark alleys, or towing**.
+* **How SideLane Fixes It (No App Install, No Street Sensors):**
+  1. **Scan Before the Bottleneck:** `100–200 m` before a choked market signal (or on a shop counter / WhatsApp link), a driver scans a QR code and opens a webpage in `<3` seconds—no login or Play Store download.
+  2. **See the Exact Turn-Off & Official Rate:** The screen shows a real photo of the side-lane entrance (*"Turn left after Bata Showroom • ₹5 / 2 hrs"*), whether it fits a 2-wheeler or compact car, and routes directly to the lane mouth.
+  3. **Park With Protection:** Tapping *"I Parked Here"* unlocks a 2-hour timer, a walk-back pin, and an **Official NMC Rate Shield** proving the legal fee—or a 1-tap **`#2` Reroute** button if a vendor/tempo has blocked the alley.
+  4. **Local Shopkeepers & Watchmen Keep It Live:** Side-lane shopkeepers tap `FULL` when their lane nears capacity so their shutter stays clear; evening compound watchmen issue ₹10 digital passes (`+1 Pass`) and earn a per-vehicle share.
+  5. **City Officials See Real Relief:** NMC and Traffic Police get a live dashboard showing which main roads cleared up, where encroachments keep happening, and which verified lanes are ready for signage.
 
 ---
 
