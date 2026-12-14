@@ -1,1 +1,1 @@
-{"root":["./src/app.tsx","./src/main.tsx","./src/lib/api.ts","./src/lib/offlinecache.ts","./src/lib/websocket.ts","./src/pages/adminopspage.tsx","./src/pages/drivermappage.tsx","./src/pages/nmcdashboard.tsx","./src/pages/verifierpage.tsx"],"version":"5.9.3"}
+{"root":["./src/app.tsx","./src/main.tsx","./src/lib/api.ts","./src/lib/offlinecache.ts","./src/lib/websocket.ts","./src/pages/adminopspage.tsx","./src/pages/drivermappage.tsx","./src/pages/nmcdashboard.tsx","./src/pages/qrposterpage.tsx","./src/pages/verifierpage.tsx"],"version":"5.9.3"}

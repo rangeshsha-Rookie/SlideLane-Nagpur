@@ -13,6 +13,12 @@ export default function VerifierPage() {
   const [selectedId, setSelectedId] = useState<string>("");
   const [feedback, setFeedback] = useState<string>("");
   const [passAmount, setPassAmount] = useState<number>(10);
+  const [passesToday, setPassesToday] = useState<number>(() =>
+    Number(localStorage.getItem("sidelane_watchman_passes") || "14")
+  );
+  const [shareEarned, setShareEarned] = useState<number>(() =>
+    Number(localStorage.getItem("sidelane_watchman_share") || "70")
+  );
 
   useEffect(() => {
     fetchNearbyParking(21.1436, 79.0835, "2W", 1200)
@@ -68,6 +74,12 @@ export default function VerifierPage() {
         session_token: `pass-${Date.now()}`,
         pass_issued_inr: passAmount,
       });
+      const nextPasses = passesToday + 1;
+      const nextShare = shareEarned + Math.round(passAmount * 0.5);
+      setPassesToday(nextPasses);
+      setShareEarned(nextShare);
+      localStorage.setItem("sidelane_watchman_passes", String(nextPasses));
+      localStorage.setItem("sidelane_watchman_share", String(nextShare));
       setFeedback(`Issued digital ₹${passAmount} NMC pass slip & logged CHECK_IN on ${selectedId}.`);
     } catch (e) {
       setFeedback(String(e));
@@ -114,6 +126,9 @@ export default function VerifierPage() {
           <button className="btn primary" onClick={issuePassSlip}>
             Issue Pass Slip &amp; Check-In
           </button>
+        </div>
+        <div className="rate-shield" style={{ marginTop: 10 }}>
+          Today: {passesToday} passes • Your Share: ₹{shareEarned} earned
         </div>
       </div>
 

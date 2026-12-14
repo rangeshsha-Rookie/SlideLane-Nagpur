@@ -3,8 +3,9 @@ import DriverMapPage from "./pages/DriverMapPage";
 import VerifierPage from "./pages/VerifierPage";
 import AdminOpsPage from "./pages/AdminOpsPage";
 import NmcDashboard from "./pages/NmcDashboard";
+import QrPosterPage from "./pages/QrPosterPage";
 
-type Tab = "driver" | "verifier" | "admin" | "nmc";
+type Tab = "driver" | "verifier" | "admin" | "nmc" | "qr";
 type Lang = "en" | "hi" | "mr";
 
 export default function App() {
@@ -38,6 +39,9 @@ export default function App() {
           <button className={tab === "nmc" ? "btn primary" : "btn"} onClick={() => setTab("nmc")}>
             NMC Dashboard
           </button>
+          <button className={tab === "qr" ? "btn primary" : "btn"} onClick={() => setTab("qr")}>
+            QR Poster Studio
+          </button>
           <select value={lang} onChange={(e) => setLang(e.target.value as Lang)} aria-label="Language">
             <option value="en">EN</option>
             <option value="hi">हिं</option>
@@ -50,6 +54,7 @@ export default function App() {
         {tab === "verifier" && <VerifierPage />}
         {tab === "admin" && <AdminOpsPage />}
         {tab === "nmc" && <NmcDashboard />}
+        {tab === "qr" && <QrPosterPage />}
       </main>
     </div>
   );
