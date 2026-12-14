@@ -1,0 +1,79 @@
+from datetime import datetime, timezone
+from typing import Literal, Optional
+
+from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel, Field
+
+from app.config import settings
+from app.db.store import store
+from app.services.trust_engine import evaluate_circuit_breaker, hash_session_token
+
+router = APIRouter(prefix="/api/v1", tags=["complaints"])
+
+
+class ComplaintIn(BaseModel):
+    parking_id: str
+    category: Literal["Blocked_Encroached", "Unsafe_Dark", "Overcharging", "Signage_Conflict"]
+    reporter_role: Literal["driver", "shopkeeper", "verified_surveyor"] = "driver"
+    session_token: str = Field(..., min_length=4)
+    note: Optional[str] = None
+
+
+@router.post("/complaints")
+def create_complaint(payload: ComplaintIn):
+    loc = store.locations.get(payload.parking_id)
+    if not loc:
+        raise HTTPException(status_code=404, detail="Parking location not found")
+
+    now = datetime.now(timezone.utc)
+    sh = hash_session_token(payload.session_token, settings.SESSION_HASH_SALT)
+    comp = {
+        "id": f"CMP-{len(store.complaints) + 1:04d}",
+        "parking_id": payload.parking_id,
+        "category": payload.category,
+        "reporter_role": payload.reporter_role,
+        "session_hash": sh,
+        "note": payload.note or "",
+        "status": "OPEN",
+        "created_at": now,
+    }
+    store.complaints.append(comp)
+
+    blocked_until = evaluate_circuit_breaker(
+        store.complaints,
+        payload.parking_id,
+        now=now,
+        window_min=settings.CIRCUIT_BREAKER_WINDOW_MIN,
+        quarantine_min=settings.CIRCUIT_BREAKER_QUARANTINE_MIN,
+    )
+    if blocked_until is not None:
+        loc["temporarily_blocked_until"] = blocked_until
+
+    return {
+        "complaint_id": comp["id"],
+        "parking_id": payload.parking_id,
+        "quarantined": blocked_until is not None,
+        "temporarily_blocked_until": blocked_until.isoformat() if blocked_until else None,
+    }
+
+
+@router.get("/complaints")
+def list_complaints():
+    now = datetime.now(timezone.utc)
+    quarantined = [
+        {
+            "parking_id": pid,
+            "parking_name": loc["parking_name"],
+            "zone": loc["zone"],
+            "temporarily_blocked_until": loc["temporarily_blocked_until"].isoformat(),
+        }
+        for pid, loc in store.locations.items()
+        if loc.get("temporarily_blocked_until") and loc["temporarily_blocked_until"] > now
+    ]
+    return {
+        "total_complaints": len(store.complaints),
+        "quarantined_lanes": quarantined,
+        "complaints": [
+            {**c, "created_at": c["created_at"].isoformat()} for c in store.complaints
+        ],
+    }
