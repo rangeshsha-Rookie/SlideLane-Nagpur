@@ -179,14 +179,16 @@ export default function DriverMapPage() {
             className={vehicle === "2W" ? "btn primary" : "btn"}
             onClick={() => setVehicle("2W")}
           >
-            2-Wheeler
+            2W Scooter
           </button>
           <button
             className={vehicle === "4W" ? "btn primary" : "btn"}
             onClick={() => setVehicle("4W")}
           >
-            4-Wheeler
+            4W Car
           </button>
+          <span className="badge warn">15m Express</span>
+          <span className="badge stale">PUDO 5m</span>
         </div>
 
         {pin && (
@@ -221,14 +223,19 @@ export default function DriverMapPage() {
           {bays.map((b, idx) => (
             <div key={b.parking_id} className="card">
               <div className="row-between">
-                <strong>
-                  #{idx + 1} {b.parking_name}
-                </strong>
+                <div>
+                  {idx === 0 && <span className="badge warn" style={{ marginRight: 6 }}>RANK #1</span>}
+                  <strong>{b.parking_name}</strong>
+                </div>
                 <span className="badge ok">Score {b.suitability_score}</span>
               </div>
               <div className="muted">
                 Walk: <b>{b.walking_distance_m}m</b> (~{b.walk_back_minutes} min) | Width: ~
-                {b.road_width_estimate_m || 7.0}m | {b.lighting_proxy || "Verify Night"}
+                {b.road_width_estimate_m || 7.0}m |{" "}
+                {(b.road_width_estimate_m || 7.0) < 6.5 ? "Compact 4W / 2W" : "All 4W / SUV OK"}
+              </div>
+              <div className="muted" style={{ fontWeight: 700, color: "#0F172A" }}>
+                ₹5 / 2 hrs • ₹10 Daily Cap • ₹100/mo Pass
               </div>
               <div className="actions-row">
                 <a
