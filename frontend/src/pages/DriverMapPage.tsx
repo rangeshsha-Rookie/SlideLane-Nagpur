@@ -192,6 +192,9 @@ export default function DriverMapPage() {
         {pin && (
           <div className={slabAlert ? "card alert" : "card saved"}>
             <strong>Saved-Spot Pin: {pin.parking_name}</strong>
+            <div className="rate-shield">
+              Official NMC Rate Shield: ₹5 / 2 hrs • ₹10 Daily Cap • ₹100/mo Pass — NO EXTRA FEE
+            </div>
             <div className="muted">
               2-Hr NMC Slab Timer: <b>{minsElapsed} / 120 min</b>{" "}
               {slabAlert ? "(Alert: Approaching 2-hr slab escalation!)" : "(Active)"}
