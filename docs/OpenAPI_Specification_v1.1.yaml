@@ -1,0 +1,505 @@
+openapi: 3.1.0
+info:
+  title: SideLane Nagpur REST API
+  version: 1.1.0-design
+  description: >
+    Zero-hardware-first side-lane parking discovery, occupancy estimation,
+    verification management, and NMC impact analytics API for Sitabuldi,
+    Dharampeth, and Sadar. Synchronized in Phase 2.6 with PostgreSQL_Schema_v2.1.sql,
+    PRD v2.1, and SRS v2.1 (CHG-06, CHG-07, CHG-08).
+servers:
+  - url: https://api.sidelane-nagpur.example/api/v1
+    description: Proposed MVP Production/Staging Server
+tags:
+  - name: Auth
+  - name: Users
+  - name: Discovery
+  - name: Occupancy
+  - name: Verification
+  - name: Zones
+  - name: Complaints
+  - name: Analytics
+  - name: Admin
+
+paths:
+  /auth/login:
+    post:
+      tags: [Auth]
+      summary: Authenticate verifier, shopkeeper, or municipal admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [identifier, password]
+              properties:
+                identifier: { type: string, example: "verifier.sitabuldi@nmc.gov.in" }
+                password: { type: string, format: password }
+      responses:
+        '200':
+          description: JWT access token issued
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  access_token: { type: string }
+                  token_type: { type: string, example: "bearer" }
+                  role: { type: string, enum: [Admin, Traffic_Police, Verifier, Shopkeeper, Auditor] }
+                  assigned_zone_id: { type: string, nullable: true }
+        '401':
+          description: Invalid credentials
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /users:
+    get:
+      tags: [Users]
+      summary: List authorized accounts (Admin only)
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: List of authorized user accounts }
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+    post:
+      tags: [Users]
+      summary: Create authorized verifier/shopkeeper account (Admin only)
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [full_name, role, password]
+              properties:
+                full_name: { type: string }
+                email: { type: string, format: email }
+                role: { type: string, enum: [Admin, Traffic_Police, Verifier, Shopkeeper, Auditor] }
+                assigned_zone_id: { type: string, example: "ZONE-SIT" }
+                password: { type: string, minLength: 8 }
+      responses:
+        '201': { description: User created }
+        '403': { description: Forbidden }
+
+  /parking/nearby:
+    get:
+      tags: [Discovery]
+      summary: Discover verified nearby side-lane and off-street parking (Zero-PII, Side-Lane-First)
+      description: >
+        Ranks verified Side-Lane bays and Owner_Authorized_Micro_Lot partner bays within 400m walking distance
+        ahead of secondary Off-Street overflow. Excludes Unverified_Candidate, Remote_Screened,
+        temporarily_blocked lanes, and placeholder_flag=TRUE records.
+      parameters:
+        - name: lat
+          in: query
+          schema: { type: number, minimum: 21.05, maximum: 21.25 }
+        - name: lon
+          in: query
+          schema: { type: number, minimum: 78.95, maximum: 79.20 }
+        - name: hub
+          in: query
+          schema: { type: string, enum: [ZONE-SIT, ZONE-DHA, ZONE-SAD] }
+        - name: vehicle_type
+          in: query
+          required: true
+          schema: { type: string, enum: [VEH-2W, VEH-4W, ALL] }
+        - name: radius_m
+          in: query
+          schema: { type: integer, default: 500, maximum: 2000 }
+      responses:
+        '200':
+          description: Ranked list of verified parking locations with entrance routing metadata (CHG-06)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data_classification_note: { type: string }
+                  recommendation_batch_id: { type: string }
+                  results:
+                    type: array
+                    items: { $ref: '#/components/schemas/ParkingSummary' }
+        '422':
+          description: Coordinates outside Nagpur bounding box
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /parking/{parking_id}:
+    get:
+      tags: [Discovery]
+      summary: Get full legal, tariff, trust, entrance routing, and confidence-gated occupancy details
+      parameters:
+        - name: parking_id
+          in: path
+          required: true
+          schema: { type: string, pattern: '^NGP-(CAND-)?[A-Z]{3,4}-[0-9]{2,3}$' }
+      responses:
+        '200':
+          description: Detailed parking facility card
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ParkingDetail' }
+        '404':
+          description: Parking location not found
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /parking:
+    post:
+      tags: [Verification]
+      summary: Register a new candidate or documented parking location (Admin only)
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ParkingCreate' }
+      responses:
+        '201': { description: Location created }
+        '400': { description: Validation error (e.g., placeholder blocked) }
+        '403': { description: Forbidden }
+
+  /occupancy/report:
+    post:
+      tags: [Occupancy]
+      summary: Submit verifier 1-tap check-in or anonymous driver crowd report
+      description: >
+        Rate-limited to 1 report per 15-minute window per salted session_hash per parking_id.
+        Unverified crowd reports cannot change legal_status or verified capacity.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/OccupancyReportCreate' }
+      responses:
+        '201':
+          description: Report accepted and occupancy state recalculated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OccupancyReportResponse' }
+        '429':
+          description: Duplicate report within 15-minute deduplication window
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /occupancy/events:
+    post:
+      tags: [Occupancy]
+      summary: Log driver parking confirmation / departure (F1.6) or verifier CHECK_IN / CHECK_OUT (CHG-07)
+      description: >
+        Single source of truth for CHECK_IN / CHECK_OUT events, optional search_time_bucket micro-survey,
+        and 120-minute driver check-in auto-expiration TTL (expires_at_utc). Zero-PII for QR_DRIVER;
+        JWT required when source_channel is VERIFIER or SHOPKEEPER.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EntryExitEventCreate' }
+      responses:
+        '201':
+          description: Event logged and occupancy state updated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EntryExitEventResponse' }
+        '401': { description: Authentication required for VERIFIER/SHOPKEEPER channel }
+        '422': { description: Invalid search_time_bucket or parking_id }
+
+  /verification/{parking_id}/audit:
+    post:
+      tags: [Verification]
+      summary: Submit field verification checklist to promote legal/verification status
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: parking_id
+          in: path
+          required: true
+          schema: { type: string, pattern: '^NGP-(CAND-)?[A-Z]{3,4}-[0-9]{2,3}$' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/VerificationAuditCreate' }
+      responses:
+        '201': { description: Verification audit recorded }
+        '403': { description: Forbidden (Admin/Auditor only) }
+        '422': { description: Cannot authorize NMC_Authorized without verified bay+entrance coords, source, or Field_Verified status }
+
+  /zones:
+    get:
+      tags: [Zones]
+      summary: List all Nagpur parking zones and pilot priorities
+      responses:
+        '200': { description: Zone list }
+
+  /complaints:
+    post:
+      tags: [Complaints]
+      summary: Submit unauthorized-fee, blocked/encroached, unsafe, or wrong-location dispute (triggers 2-report circuit breaker)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ComplaintCreate' }
+      responses:
+        '201':
+          description: Complaint ticket created (with circuit-breaker quarantine status)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ComplaintCreateResponse' }
+    get:
+      tags: [Complaints]
+      summary: List complaints for municipal review (Admin/Traffic Police)
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Complaint list }
+
+  /complaints/{complaint_id}:
+    patch:
+      tags: [Complaints]
+      summary: Update complaint resolution status
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: complaint_id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { type: string, enum: [Open, Under_Review, Resolved, Dismissed] }
+                resolution_notes: { type: string }
+      responses:
+        '200': { description: Complaint updated }
+
+  /analytics/zones:
+    get:
+      tags: [Analytics]
+      summary: Zone-wise utilization and confidence coverage (NMC Dashboard)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: zone_id
+          in: query
+          schema: { type: string }
+      responses:
+        '200': { description: Zone analytics with explicit data_classification tags }
+
+  /analytics/impact:
+    get:
+      tags: [Analytics]
+      summary: Main-street diversion, pre/post kerbside delta, and congestion-cost relief KPIs (CHG-08)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: zone_id
+          in: query
+          schema: { type: string, enum: [ZONE-SIT, ZONE-DHA, ZONE-SAD] }
+      responses:
+        '200':
+          description: Impact KPIs separating observed events from modeled estimates
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AnalyticsImpactResponse' }
+
+  /analytics/export:
+    get:
+      tags: [Analytics]
+      summary: Export aggregated operational CSV report
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: format
+          in: query
+          schema: { type: string, enum: [csv], default: csv }
+      responses:
+        '200':
+          description: UTF-8-BOM CSV file stream
+          content:
+            text/csv:
+              schema: { type: string }
+
+  /admin/audit-logs:
+    get:
+      tags: [Admin]
+      summary: Query immutable governance audit trail
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Paginated audit log records }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    ErrorResponse:
+      type: object
+      required: [error_code, message]
+      properties:
+        error_code: { type: string }
+        message: { type: string }
+        details: { type: object, nullable: true }
+    ParkingSummary:
+      type: object
+      properties:
+        parking_id: { type: string }
+        parking_name: { type: string }
+        zone_id: { type: string }
+        parking_type: { type: string }
+        latitude: { type: number, nullable: true }
+        longitude: { type: number, nullable: true }
+        entrance_latitude: { type: number, nullable: true }
+        entrance_longitude: { type: number, nullable: true }
+        main_street_anchor: { type: string, nullable: true }
+        drive_diversion_distance_m: { type: integer, nullable: true }
+        walking_distance_m: { type: integer, nullable: true }
+        walk_back_minutes: { type: number, nullable: true }
+        landmark_cue: { type: string, nullable: true }
+        entrance_photo_url: { type: string, nullable: true }
+        max_vehicle_footprint: { type: string, enum: [2W_Only, Compact_4W_Hatchback, All_4W_Incl_SUV], nullable: true }
+        curb_use_mode: { type: string, enum: [PARKING, EXPRESS_15M, PUDO_DROP_OFF, LOADING_BAY, FLEX_ZONE], default: PARKING }
+        operating_hours_rules: { type: object, nullable: true }
+        is_temporarily_blocked: { type: boolean, default: false }
+        temporarily_blocked_until: { type: string, format: date-time, nullable: true }
+        side_lane_priority_rank: { type: integer }
+        legal_status: { type: string }
+        verification_status: { type: string }
+        display_status: { type: string }
+        hourly_typical_status: { type: string, nullable: true }
+        confidence_score_pct: { type: number }
+        uncertainty_pct: { type: number }
+        recommendation_score: { type: number }
+        data_classification: { type: string }
+    ParkingDetail:
+      allOf:
+        - $ref: '#/components/schemas/ParkingSummary'
+        - type: object
+          properties:
+            street_name: { type: string }
+            two_wheeler_capacity: { type: integer, nullable: true }
+            four_wheeler_capacity: { type: integer, nullable: true }
+            lane_photo_urls: { type: array, items: { type: string } }
+            tariffs: { type: array, items: { type: object } }
+            high_challan_warning: { type: boolean }
+            trust_badges: { type: array, items: { type: string } }
+            source_reference: { type: string }
+    ParkingCreate:
+      type: object
+      required: [parking_id, parking_name, zone_id, street_name, parking_type, allowed_vehicle_types, data_classification, source_reference]
+      properties:
+        parking_id: { type: string, pattern: '^NGP-(CAND-)?[A-Z]{3,4}-[0-9]{2,3}$' }
+        parking_name: { type: string }
+        zone_id: { type: string }
+        street_name: { type: string }
+        latitude: { type: number, nullable: true }
+        longitude: { type: number, nullable: true }
+        entrance_latitude: { type: number, nullable: true }
+        entrance_longitude: { type: number, nullable: true }
+        main_street_anchor: { type: string, nullable: true }
+        drive_diversion_distance_m: { type: integer, minimum: 0, nullable: true }
+        walk_back_minutes: { type: number, minimum: 0, nullable: true }
+        parking_type: { type: string }
+        allowed_vehicle_types: { type: string }
+        placeholder_flag: { type: boolean, enum: [false] }
+        data_classification: { type: string }
+        source_reference: { type: string }
+    OccupancyReportCreate:
+      type: object
+      required: [parking_id, reporter_type, reported_state]
+      properties:
+        parking_id: { type: string, pattern: '^NGP-(CAND-)?[A-Z]{3,4}-[0-9]{2,3}$' }
+        reporter_type: { type: string, enum: [Authorized_Verifier, Shopkeeper, Parking_Attendant, Resident, Crowd_Driver] }
+        reported_state: { type: string, enum: [Likely_Available, Limited, Likely_Full, Unknown] }
+        reported_free_2w: { type: integer, minimum: 0, nullable: true }
+        reported_free_4w: { type: integer, minimum: 0, nullable: true }
+        data_classification: { type: string, enum: [Verified Actual Data, Estimated Data, Simulated Data] }
+    OccupancyReportResponse:
+      type: object
+      properties:
+        report_id: { type: string }
+        parking_id: { type: string }
+        confidence_score_pct: { type: number }
+        uncertainty_pct: { type: number }
+        display_status: { type: string }
+        deduplicated: { type: boolean }
+    EntryExitEventCreate:
+      type: object
+      required: [parking_id, vehicle_category_id, event_type, source_channel]
+      properties:
+        parking_id: { type: string, pattern: '^NGP-(CAND-)?[A-Z]{3,4}-[0-9]{2,3}$' }
+        recommendation_id: { type: string, nullable: true }
+        vehicle_category_id: { type: string, enum: [VEH-2W, VEH-4W, VEH-CYC] }
+        event_type: { type: string, enum: [CHECK_IN, CHECK_OUT] }
+        source_channel: { type: string, enum: [QR_DRIVER, VERIFIER, SHOPKEEPER, ADMIN] }
+        search_time_bucket: { type: string, enum: ['<2m', '2-5m', '>5m', 'skipped'], nullable: true }
+        data_classification: { type: string, enum: [Verified Actual Data, Estimated Data, Simulated Data] }
+    EntryExitEventResponse:
+      type: object
+      properties:
+        event_id: { type: string }
+        parking_id: { type: string }
+        event_type: { type: string }
+        event_timestamp_utc: { type: string, format: date-time }
+        expires_at_utc: { type: string, format: date-time, nullable: true }
+        updated_display_status: { type: string }
+    VerificationAuditCreate:
+      type: object
+      required: [signage_present, carriageway_clearance_ok, street_lit, resulting_legal_status, resulting_verification_status]
+      properties:
+        signage_present: { type: boolean }
+        carriageway_clearance_ok: { type: boolean }
+        street_lit: { type: boolean }
+        verified_2w_cap: { type: integer, minimum: 0, nullable: true }
+        verified_4w_cap: { type: integer, minimum: 0, nullable: true }
+        resulting_legal_status: { type: string }
+        resulting_verification_status: { type: string }
+        evidence_url: { type: string, nullable: true }
+        notes: { type: string, nullable: true }
+    ComplaintCreate:
+      type: object
+      required: [parking_id, category]
+      properties:
+        parking_id: { type: string }
+        category: { type: string, enum: [Unauthorized_Fee, Blocked_Encroached, Unsafe_Dark, Wrong_Location] }
+        description: { type: string, maxLength: 500 }
+    ComplaintCreateResponse:
+      type: object
+      properties:
+        complaint_id: { type: string }
+        parking_id: { type: string }
+        category: { type: string }
+        circuit_breaker_triggered: { type: boolean }
+        temporarily_blocked_until: { type: string, format: date-time, nullable: true }
+    AnalyticsImpactResponse:
+      type: object
+      properties:
+        zone_id: { type: string }
+        qr_diversion_count: { type: integer }
+        confirmed_side_lane_checkins: { type: integer }
+        pre_kerbside_count: { type: integer, nullable: true }
+        post_kerbside_count: { type: integer, nullable: true }
+        kerbside_delta_pct: { type: number, nullable: true }
+        kerbside_target_band_pct: { type: string, example: "60-80%" }
+        double_parked_delta_pct: { type: number, nullable: true }
+        avg_dwell_minutes: { type: number, nullable: true }
+        slot_turnover_rate: { type: number, nullable: true }
+        circuit_breaker_hotspots:
+          type: array
+          items: { type: object }
+        search_time_bucket_distribution:
+          type: object
+          additionalProperties: { type: integer }
+        baseline_congestion_cost_inr_hr: { type: number, example: 165309 }
+        data_classification: { type: string, enum: [Verified Actual Data, Historical Data, Estimated Data, Simulated Data] }
