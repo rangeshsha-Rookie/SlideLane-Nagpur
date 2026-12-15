@@ -1,7 +1,9 @@
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI, Query, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 
 from app.api.v1.analytics import router as analytics_router
 from app.api.v1.auth import router as auth_router
@@ -28,6 +30,12 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+_REPO_ROOT = Path(__file__).resolve().parents[3]
+for _sv_dir in (_REPO_ROOT / "street_view_images", _REPO_ROOT.parent / "street_view_images"):
+    if _sv_dir.is_dir():
+        app.mount("/street_view_images", StaticFiles(directory=str(_sv_dir)), name="street_view_images")
+        break
 
 
 class ZoneConnectionManager:

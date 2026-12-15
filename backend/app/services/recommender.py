@@ -2,6 +2,9 @@ import math
 from datetime import datetime, timezone
 from typing import Optional
 
+from app.db.store import store
+from app.services.occupancy_engine import estimate_occupancy
+
 LEGAL_TRUST_SCORES = {
     "NMC_Authorized": 1.0,
     "Source_Supported_Legal": 0.85,
@@ -77,6 +80,27 @@ def rank_parking_candidates(
         )
 
         item = dict(loc)
+        reports = [r for r in store.occupancy_reports if r.get("parking_id") == loc.get("parking_id")]
+        active_events = [
+            e
+            for e in store.entry_exit_events
+            if e.get("parking_id") == loc.get("parking_id")
+            and e.get("event_type") == "CHECK_IN"
+            and (e.get("expires_at_utc") is None or e["expires_at_utc"] > now)
+        ]
+        if active_events and loc.get("total_physical_capacity"):
+            reports = list(reports) + [
+                {
+                    "occupied_count": len(active_events),
+                    "created_at": now,
+                    "source_weight": 0.7,
+                }
+            ]
+        occ = estimate_occupancy(reports, loc.get("total_physical_capacity"), now=now)
+        item["occupancy_state"] = occ.state
+        item["occupancy_pct"] = occ.occupancy_pct
+        item["occupancy_confidence"] = occ.confidence
+        item["occupancy_is_stale"] = occ.is_stale
         item["walking_distance_m"] = round(walk_m, 1)
         item["walk_back_minutes"] = walk_min
         item["rank_score"] = final_score

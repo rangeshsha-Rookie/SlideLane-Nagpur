@@ -20,6 +20,8 @@ class InMemoryStore:
     occupancy_reports: list[dict[str, Any]] = field(default_factory=list)
     entry_exit_events: list[dict[str, Any]] = field(default_factory=list)
     complaints: list[dict[str, Any]] = field(default_factory=list)
+    audit_logs: list[dict[str, Any]] = field(default_factory=list)
+    staff_users: list[dict[str, Any]] = field(default_factory=list)
 
     def reset(self, demo_mode: bool = True) -> None:
         locs = load_parking_locations(demo_mode=demo_mode)
@@ -29,6 +31,8 @@ class InMemoryStore:
         self.occupancy_reports = []
         self.entry_exit_events = []
         self.complaints = []
+        self.audit_logs = []
+        self.staff_users = []
 
 
 store = InMemoryStore()

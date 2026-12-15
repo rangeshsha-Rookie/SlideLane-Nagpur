@@ -1,3 +1,4 @@
+from datetime import datetime, timezone
 from typing import Literal, Optional
 
 from fastapi import APIRouter, Header, HTTPException
@@ -35,8 +36,73 @@ def audit_location(
     loc["verification_status"] = payload.new_status
     if payload.confirmed_usable_width_m is not None:
         loc["road_width_estimate_m"] = payload.confirmed_usable_width_m
+    store.audit_logs.append(
+        {
+            "id": f"AUD-{len(store.audit_logs) + 1:04d}",
+            "action": f"AUDIT_{payload.new_status.upper()}",
+            "parking_id": parking_id,
+            "actor": claims.get("sub"),
+            "created_at": datetime.now(timezone.utc).isoformat(),
+        }
+    )
     return {
         "parking_id": parking_id,
         "verification_status": loc["verification_status"],
         "audited_by": claims.get("sub"),
     }
+
+
+class NewParkingIn(BaseModel):
+    parking_name: str
+    zone: str
+    entrance_latitude: float
+    entrance_longitude: float
+    road_width_estimate_m: float = 6.5
+    allowed_vehicle_types: list[str] = ["2W", "4W"]
+
+
+@router.post("/parking")
+def add_surveyed_lane(
+    payload: NewParkingIn,
+    authorization: Optional[str] = Header(default=None),
+):
+    claims = decode_token(authorization)
+    if claims.get("role") not in ("verifier", "admin"):
+        raise HTTPException(status_code=403, detail="Only verifier or admin can add lanes")
+    if not (21.05 <= payload.entrance_latitude <= 21.25 and 79.00 <= payload.entrance_longitude <= 79.18):
+        raise HTTPException(status_code=422, detail="Coordinates outside Nagpur bounds")
+
+    pid = f"SL-NEW-{len(store.locations) + 1:03d}"
+    store.locations[pid] = {
+        "parking_id": pid,
+        "parking_name": payload.parking_name,
+        "zone": payload.zone,
+        "parking_type": "On_Street_Side_Lane",
+        "verification_status": "Remote_Screened",
+        "legal_status": "Source_Supported_Legal",
+        "allowed_vehicle_types": payload.allowed_vehicle_types,
+        "total_physical_capacity": 16,
+        "entrance_latitude": payload.entrance_latitude,
+        "entrance_longitude": payload.entrance_longitude,
+        "road_width_estimate_m": payload.road_width_estimate_m,
+        "suitability_score": 82,
+        "availability_score": 0.82,
+        "temporarily_blocked_until": None,
+        "placeholder_flag": False,
+        "data_classification": "Remote_Screened",
+    }
+    store.audit_logs.append(
+        {
+            "id": f"AUD-{len(store.audit_logs) + 1:04d}",
+            "action": "LANE_ADDED",
+            "parking_id": pid,
+            "actor": claims.get("sub"),
+            "created_at": datetime.now(timezone.utc).isoformat(),
+        }
+    )
+    return {"parking_id": pid, "verification_status": "Remote_Screened"}
+
+
+@router.get("/audit-logs")
+def list_audit_logs():
+    return {"total": len(store.audit_logs), "logs": store.audit_logs[-50:][::-1]}

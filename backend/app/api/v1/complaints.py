@@ -1,9 +1,10 @@
 from datetime import datetime, timezone
 from typing import Literal, Optional
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Header, HTTPException
 from pydantic import BaseModel, Field
 
+from app.api.v1.auth import decode_token
 from app.config import settings
 from app.db.store import store
 from app.services.trust_engine import evaluate_circuit_breaker, hash_session_token
@@ -76,4 +77,49 @@ def list_complaints():
         "complaints": [
             {**c, "created_at": c["created_at"].isoformat()} for c in store.complaints
         ],
+    }
+
+
+class ComplaintPatchIn(BaseModel):
+    status: Literal["OPEN", "UNDER_REVIEW", "RESOLVED", "DISMISSED"]
+    clear_quarantine: bool = False
+    resolution_note: Optional[str] = None
+
+
+@router.patch("/complaints/{complaint_id}")
+def update_complaint(
+    complaint_id: str,
+    payload: ComplaintPatchIn,
+    authorization: Optional[str] = Header(default=None),
+):
+    claims = decode_token(authorization)
+    if claims.get("role") not in ("admin", "verifier"):
+        raise HTTPException(status_code=403, detail="Only admin or verifier can triage complaints")
+
+    target = next((c for c in store.complaints if c["id"] == complaint_id), None)
+    if not target:
+        raise HTTPException(status_code=404, detail="Complaint not found")
+
+    target["status"] = payload.status
+    if payload.resolution_note:
+        target["note"] = payload.resolution_note
+
+    if payload.clear_quarantine:
+        loc = store.locations.get(target["parking_id"])
+        if loc:
+            loc["temporarily_blocked_until"] = None
+
+    store.audit_logs.append(
+        {
+            "id": f"AUD-{len(store.audit_logs) + 1:04d}",
+            "action": f"COMPLAINT_{payload.status}",
+            "parking_id": target["parking_id"],
+            "actor": claims.get("sub"),
+            "created_at": datetime.now(timezone.utc).isoformat(),
+        }
+    )
+    return {
+        "complaint_id": complaint_id,
+        "status": target["status"],
+        "quarantine_cleared": payload.clear_quarantine,
     }
