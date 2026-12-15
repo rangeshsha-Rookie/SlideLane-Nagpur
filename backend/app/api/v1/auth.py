@@ -9,11 +9,14 @@ from fastapi import APIRouter, Header, HTTPException
 from pydantic import BaseModel
 
 from app.config import settings
+from app.db.store import store
 
 router = APIRouter(prefix="/api/v1/auth", tags=["auth"])
 
 DEMO_USERS = {
     "verifier@sidelane.nagpur": {"role": "verifier", "zone": "Sitabuldi"},
+    "shopkeeper@sidelane.nagpur": {"role": "shopkeeper", "zone": "Sitabuldi"},
+    "watchman@sidelane.nagpur": {"role": "watchman", "zone": "Dharampeth"},
     "admin@sidelane.nagpur": {"role": "admin", "zone": "ALL"},
     "nmc@nagpur.gov.in": {"role": "nmc_viewer", "zone": "ALL"},
 }
@@ -64,3 +67,83 @@ def login(payload: LoginIn):
 @router.get("/me")
 def me(authorization: Optional[str] = Header(default=None)):
     return decode_token(authorization)
+
+
+class StaffUserIn(BaseModel):
+    full_name: str
+    role: Literal["shopkeeper", "watchman", "verifier", "admin"]
+    zone: str
+
+
+@router.post("/users")
+def create_staff_user(
+    payload: StaffUserIn,
+    authorization: Optional[str] = Header(default=None),
+):
+    claims = decode_token(authorization)
+    if claims.get("role") != "admin":
+        raise HTTPException(status_code=403, detail="Only admin can provision staff accounts")
+    user = {
+        "user_id": f"USR-{len(store.staff_users) + 1:03d}",
+        "full_name": payload.full_name.strip(),
+        "role": payload.role,
+        "zone": payload.zone,
+        "created_by": claims.get("sub"),
+    }
+    store.staff_users.append(user)
+    store.audit_logs.append(
+        {
+            "id": f"AUD-{len(store.audit_logs) + 1:04d}",
+            "action": f"USER_CREATED_{payload.role.upper()}",
+            "parking_id": payload.zone,
+            "actor": claims.get("sub"),
+            "created_at": str(int(time.time())),
+        }
+    )
+    return user
+
+
+@router.get("/users")
+def list_staff_users():
+    return {"users": store.staff_users}
+
+
+class PartnerSignupIn(BaseModel):
+    full_name: str
+    contact: str
+    role: Literal["shopkeeper", "watchman"]
+    zone: str
+    lane_or_compound_name: str
+    consent_note: Optional[str] = None
+
+
+@router.post("/partner-signup")
+def partner_signup(payload: PartnerSignupIn):
+    if len(payload.full_name.strip()) < 2 or len(payload.contact.strip()) < 5:
+        raise HTTPException(status_code=422, detail="Valid name and phone/email required")
+    req_id = f"REQ-{len(store.staff_users) + 1:03d}"
+    entry = {
+        "user_id": req_id,
+        "full_name": payload.full_name.strip(),
+        "contact": payload.contact.strip(),
+        "role": payload.role,
+        "zone": payload.zone,
+        "lane_or_compound_name": payload.lane_or_compound_name.strip(),
+        "status": "Pending_Field_Audit",
+        "consent_note": (payload.consent_note or "").strip(),
+    }
+    store.staff_users.append(entry)
+    store.audit_logs.append(
+        {
+            "id": f"AUD-{len(store.audit_logs) + 1:04d}",
+            "action": f"PARTNER_SIGNUP_{payload.role.upper()}_PENDING",
+            "parking_id": payload.zone,
+            "actor": payload.contact.strip(),
+            "created_at": str(int(time.time())),
+        }
+    )
+    return {
+        "request_id": req_id,
+        "status": "Pending_Field_Audit",
+        "message": "Onboarding request logged. An authorized NMC Auditor will verify your lane/compound before going live.",
+    }

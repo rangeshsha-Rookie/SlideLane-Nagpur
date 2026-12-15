@@ -123,6 +123,39 @@ def submit_driver_event(payload: DriverEventIn):
     }
 
 
+@router.get("/occupancy/watchman-summary")
+def watchman_summary(parking_id: Optional[str] = None):
+    events = [
+        e for e in store.entry_exit_events
+        if parking_id is None or e.get("parking_id") == parking_id
+    ]
+    pass_events = [
+        e for e in events
+        if e.get("event_type") == "CHECK_IN" and (e.get("pass_issued_inr") or 0) > 0
+    ]
+    check_ins = sum(1 for e in events if e.get("event_type") == "CHECK_IN")
+    check_outs = sum(1 for e in events if e.get("event_type") == "CHECK_OUT")
+    total_revenue = sum(int(e.get("pass_issued_inr") or 0) for e in pass_events)
+    watchman_share = sum(round(int(e.get("pass_issued_inr") or 0) * 0.5) for e in pass_events)
+    recent = [
+        {
+            "parking_id": e["parking_id"],
+            "vehicle_type": e.get("vehicle_type", "2W"),
+            "amount_inr": int(e.get("pass_issued_inr") or 0),
+            "issued_at": e["created_at"].isoformat() if hasattr(e.get("created_at"), "isoformat") else str(e.get("created_at")),
+        }
+        for e in pass_events[-5:][::-1]
+    ]
+    return {
+        "parking_id": parking_id or "ALL",
+        "total_passes_issued": len(pass_events),
+        "total_revenue_inr": total_revenue,
+        "watchman_share_inr": watchman_share,
+        "net_active_delta": max(0, check_ins - check_outs),
+        "recent_passes": recent,
+    }
+
+
 @router.get("/parking/{parking_id}")
 def get_parking_detail(parking_id: str):
     loc = store.locations.get(parking_id)

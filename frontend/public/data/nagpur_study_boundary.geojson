@@ -1,0 +1,146 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "boundary_id": "NGP-CBD-COMPLETE",
+        "name": "Complete Sitabuldi-Dharampeth-Sadar Study Area",
+        "area_approx_sq_km": 18.4,
+        "min_lat": 21.13,
+        "max_lat": 21.172,
+        "min_lon": 79.054,
+        "max_lon": 79.092
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              79.054,
+              21.13
+            ],
+            [
+              79.092,
+              21.13
+            ],
+            [
+              79.092,
+              21.172
+            ],
+            [
+              79.054,
+              21.172
+            ],
+            [
+              79.054,
+              21.13
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "zone": "Dharampeth & Surroundings",
+        "zone_id": "ZONE-DHA"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              79.054,
+              21.13
+            ],
+            [
+              79.074,
+              21.13
+            ],
+            [
+              79.074,
+              21.152
+            ],
+            [
+              79.054,
+              21.152
+            ],
+            [
+              79.054,
+              21.13
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "zone": "Sitabuldi & Surroundings",
+        "zone_id": "ZONE-SIT"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              79.074,
+              21.13
+            ],
+            [
+              79.092,
+              21.13
+            ],
+            [
+              79.092,
+              21.152
+            ],
+            [
+              79.074,
+              21.152
+            ],
+            [
+              79.074,
+              21.13
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "zone": "Sadar & Civil Lines",
+        "zone_id": "ZONE-SAD"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              79.054,
+              21.152
+            ],
+            [
+              79.092,
+              21.152
+            ],
+            [
+              79.092,
+              21.172
+            ],
+            [
+              79.054,
+              21.172
+            ],
+            [
+              79.054,
+              21.152
+            ]
+          ]
+        ]
+      }
+    }
+  ]
+}
