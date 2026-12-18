@@ -1,11 +1,12 @@
 from datetime import datetime, timezone
 from typing import Literal, Optional
 
-from fastapi import APIRouter, Header, HTTPException
+from fastapi import APIRouter, Header, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from app.api.v1.auth import decode_token
 from app.config import settings
+from app.db.repository import persist_complaint
 from app.db.store import store
 from app.services.trust_engine import evaluate_circuit_breaker, hash_session_token
 
@@ -21,7 +22,7 @@ class ComplaintIn(BaseModel):
 
 
 @router.post("/complaints")
-def create_complaint(payload: ComplaintIn):
+async def create_complaint(payload: ComplaintIn, request: Request):
     loc = store.locations.get(payload.parking_id)
     if not loc:
         raise HTTPException(status_code=404, detail="Parking location not found")
@@ -49,6 +50,16 @@ def create_complaint(payload: ComplaintIn):
     )
     if blocked_until is not None:
         loc["temporarily_blocked_until"] = blocked_until
+
+    if getattr(request.app.state, "db_enabled", False):
+        await persist_complaint(
+            parking_id=payload.parking_id,
+            category=payload.category,
+            reporter_role=payload.reporter_role,
+            session_hash=sh,
+            note=payload.note or "",
+            blocked_until=blocked_until,
+        )
 
     return {
         "complaint_id": comp["id"],
@@ -87,9 +98,10 @@ class ComplaintPatchIn(BaseModel):
 
 
 @router.patch("/complaints/{complaint_id}")
-def update_complaint(
+async def update_complaint(
     complaint_id: str,
     payload: ComplaintPatchIn,
+    request: Request,
     authorization: Optional[str] = Header(default=None),
 ):
     claims = decode_token(authorization)
@@ -118,6 +130,22 @@ def update_complaint(
             "created_at": datetime.now(timezone.utc).isoformat(),
         }
     )
+    if getattr(request.app.state, "db_enabled", False):
+        from app.db.repository import persist_audit_event, persist_complaint_resolution
+
+        await persist_complaint_resolution(
+            complaint_id=complaint_id,
+            status=payload.status,
+            clear_quarantine=payload.clear_quarantine,
+            parking_id=target["parking_id"],
+            resolution_note=payload.resolution_note,
+        )
+        await persist_audit_event(
+            table_name="complaints",
+            record_pk=complaint_id,
+            action=f"COMPLAINT_{payload.status}",
+            actor=claims.get("sub") or "system",
+        )
     return {
         "complaint_id": complaint_id,
         "status": target["status"],

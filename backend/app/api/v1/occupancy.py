@@ -1,10 +1,11 @@
 from datetime import datetime, timedelta, timezone
 from typing import Literal, Optional
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from app.config import settings
+from app.db.repository import persist_driver_event, persist_occupancy_report
 from app.db.store import store
 from app.services.occupancy_engine import estimate_occupancy
 from app.services.trust_engine import (
@@ -32,7 +33,7 @@ class DriverEventIn(BaseModel):
 
 
 @router.post("/occupancy/report")
-def submit_occupancy_report(payload: OccupancyReportIn):
+async def submit_occupancy_report(payload: OccupancyReportIn, request: Request):
     loc = store.locations.get(payload.parking_id)
     if not loc:
         raise HTTPException(status_code=404, detail="Parking location not found")
@@ -66,6 +67,17 @@ def submit_occupancy_report(payload: OccupancyReportIn):
     if est.occupancy_pct is not None:
         loc["availability_score"] = round(max(0.0, 1.0 - (est.occupancy_pct / 100.0)), 3)
 
+    if getattr(request.app.state, "db_enabled", False):
+        await persist_occupancy_report(
+            parking_id=payload.parking_id,
+            reported_pct=payload.reported_pct,
+            reporter_role=payload.reporter_role,
+            source_weight=weight,
+            session_hash=sh,
+            state=est.state,
+            demo_mode=settings.DEMO_MODE,
+        )
+
     return {
         "parking_id": payload.parking_id,
         "occupancy_pct": est.occupancy_pct,
@@ -76,7 +88,7 @@ def submit_occupancy_report(payload: OccupancyReportIn):
 
 
 @router.post("/occupancy/events")
-def submit_driver_event(payload: DriverEventIn):
+async def submit_driver_event(payload: DriverEventIn, request: Request):
     loc = store.locations.get(payload.parking_id)
     if not loc:
         raise HTTPException(status_code=404, detail="Parking location not found")
@@ -112,6 +124,17 @@ def submit_driver_event(payload: DriverEventIn):
                 "created_at": now,
                 "expires_at_utc": expires_at,
             }
+        )
+
+    if getattr(request.app.state, "db_enabled", False):
+        await persist_driver_event(
+            parking_id=payload.parking_id,
+            event_type=payload.event_type,
+            vehicle_type=payload.vehicle_type,
+            session_hash=sh,
+            expires_at_utc=expires_at,
+            pass_issued_inr=payload.pass_issued_inr,
+            demo_mode=settings.DEMO_MODE,
         )
 
     return {

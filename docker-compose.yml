@@ -9,7 +9,8 @@ services:
       - "5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
-      - ./backend/app/db/migrations:/docker-entrypoint-initdb.d:ro
+      - ./backend/app/db/migrations/PostgreSQL_Schema_v2.1.sql:/docker-entrypoint-initdb.d/01_schema.sql:ro
+      - ./backend/app/db/migrations/Migration_008_SideLane_Sync.sql:/docker-entrypoint-initdb.d/02_migration_008.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U sidelane -d sidelane_nagpur"]
       interval: 5s

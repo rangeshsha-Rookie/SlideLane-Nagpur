@@ -11,13 +11,23 @@ from app.api.v1.complaints import router as complaints_router
 from app.api.v1.occupancy import router as occupancy_router
 from app.api.v1.verification import router as verification_router
 from app.config import settings
+from app.db.repository import ensure_seed_data, hydrate_store_from_db
+from app.db.session import probe_database
 from app.db.store import store
 from app.services.recommender import rank_parking_candidates
 
 
 @asynccontextmanager
-async def lifespan(_app: FastAPI):
+async def lifespan(app_inst: FastAPI):
     store.reset(demo_mode=settings.DEMO_MODE)
+    db_ok = await probe_database()
+    app_inst.state.db_enabled = db_ok
+    if db_ok:
+        try:
+            await ensure_seed_data(store)
+            await hydrate_store_from_db(store)
+        except Exception:
+            pass
     yield
 
 
@@ -61,6 +71,7 @@ def health():
         "app": settings.APP_NAME,
         "version": settings.APP_VERSION,
         "demo_mode": settings.DEMO_MODE,
+        "db_enabled": getattr(app.state, "db_enabled", False),
         "seeded_locations": len(store.locations),
     }
 

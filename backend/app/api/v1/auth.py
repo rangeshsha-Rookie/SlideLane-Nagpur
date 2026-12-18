@@ -5,7 +5,7 @@ import json
 import time
 from typing import Literal, Optional
 
-from fastapi import APIRouter, Header, HTTPException
+from fastapi import APIRouter, Header, HTTPException, Request
 from pydantic import BaseModel
 
 from app.config import settings
@@ -76,8 +76,9 @@ class StaffUserIn(BaseModel):
 
 
 @router.post("/users")
-def create_staff_user(
+async def create_staff_user(
     payload: StaffUserIn,
+    request: Request,
     authorization: Optional[str] = Header(default=None),
 ):
     claims = decode_token(authorization)
@@ -100,6 +101,16 @@ def create_staff_user(
             "created_at": str(int(time.time())),
         }
     )
+    if getattr(request.app.state, "db_enabled", False):
+        from app.db.repository import persist_audit_event, persist_staff_user
+
+        await persist_staff_user(user)
+        await persist_audit_event(
+            table_name="user_accounts",
+            record_pk=user["user_id"],
+            action=f"USER_CREATED_{payload.role.upper()}",
+            actor=claims.get("sub") or "system",
+        )
     return user
 
 

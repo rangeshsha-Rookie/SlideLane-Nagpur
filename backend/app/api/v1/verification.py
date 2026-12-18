@@ -1,10 +1,11 @@
 from datetime import datetime, timezone
 from typing import Literal, Optional
 
-from fastapi import APIRouter, Header, HTTPException
+from fastapi import APIRouter, Header, HTTPException, Request
 from pydantic import BaseModel
 
 from app.api.v1.auth import decode_token
+from app.db.repository import persist_audit_event
 from app.db.store import store
 
 router = APIRouter(prefix="/api/v1/verification", tags=["verification"])
@@ -17,9 +18,10 @@ class AuditIn(BaseModel):
 
 
 @router.post("/{parking_id}/audit")
-def audit_location(
+async def audit_location(
     parking_id: str,
     payload: AuditIn,
+    request: Request,
     authorization: Optional[str] = Header(default=None),
 ):
     claims = decode_token(authorization)
@@ -45,6 +47,13 @@ def audit_location(
             "created_at": datetime.now(timezone.utc).isoformat(),
         }
     )
+    if getattr(request.app.state, "db_enabled", False):
+        await persist_audit_event(
+            "parking_locations",
+            parking_id,
+            f"AUDIT_{payload.new_status.upper()}",
+            claims.get("sub") or "unknown",
+        )
     return {
         "parking_id": parking_id,
         "verification_status": loc["verification_status"],
@@ -62,8 +71,9 @@ class NewParkingIn(BaseModel):
 
 
 @router.post("/parking")
-def add_surveyed_lane(
+async def add_surveyed_lane(
     payload: NewParkingIn,
+    request: Request,
     authorization: Optional[str] = Header(default=None),
 ):
     claims = decode_token(authorization)
@@ -73,7 +83,7 @@ def add_surveyed_lane(
         raise HTTPException(status_code=422, detail="Coordinates outside Nagpur bounds")
 
     pid = f"SL-NEW-{len(store.locations) + 1:03d}"
-    store.locations[pid] = {
+    loc_data = {
         "parking_id": pid,
         "parking_name": payload.parking_name,
         "zone": payload.zone,
@@ -91,6 +101,7 @@ def add_surveyed_lane(
         "placeholder_flag": False,
         "data_classification": "Remote_Screened",
     }
+    store.locations[pid] = loc_data
     store.audit_logs.append(
         {
             "id": f"AUD-{len(store.audit_logs) + 1:04d}",
@@ -100,6 +111,16 @@ def add_surveyed_lane(
             "created_at": datetime.now(timezone.utc).isoformat(),
         }
     )
+    if getattr(request.app.state, "db_enabled", False):
+        from app.db.repository import persist_audit_event, persist_new_parking_location
+
+        await persist_new_parking_location(loc_data)
+        await persist_audit_event(
+            table_name="parking_locations",
+            record_pk=pid,
+            action="LANE_ADDED",
+            actor=claims.get("sub") or "system",
+        )
     return {"parking_id": pid, "verification_status": "Remote_Screened"}
 
 

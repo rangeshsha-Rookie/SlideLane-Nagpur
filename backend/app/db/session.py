@@ -1,5 +1,7 @@
 from typing import AsyncGenerator
 
+import asyncpg
+
 from app.config import settings
 
 
@@ -12,18 +14,42 @@ def get_async_database_url(raw_url: str) -> str:
     return raw_url
 
 
-def create_session_factory():
-    from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+def get_asyncpg_dsn(raw_url: str) -> str:
+    """Return a clean postgresql:// DSN compatible with asyncpg.connect()."""
+    dsn = raw_url
+    if dsn.startswith("postgresql+asyncpg://"):
+        dsn = dsn.replace("postgresql+asyncpg://", "postgresql://", 1)
+    elif dsn.startswith("postgres://"):
+        dsn = dsn.replace("postgres://", "postgresql://", 1)
+    return dsn
 
-    engine = create_async_engine(
-        get_async_database_url(settings.DATABASE_URL),
-        pool_pre_ping=True,
-        echo=False,
+
+async def open_asyncpg_conn() -> asyncpg.Connection:
+    # statement_cache_size=0 ensures compatibility with Supabase PgBouncer transaction pooling
+    return await asyncpg.connect(
+        get_asyncpg_dsn(settings.DATABASE_URL),
+        statement_cache_size=0,
+        timeout=5.0,
     )
-    return async_sessionmaker(bind=engine, class_=AsyncSession, expire_on_commit=False)
 
 
-async def get_db() -> AsyncGenerator:
-    session_factory = create_session_factory()
-    async with session_factory() as session:
-        yield session
+async def probe_database() -> bool:
+    """Return True if PostgreSQL/PostGIS is reachable, else False."""
+    conn = None
+    try:
+        conn = await open_asyncpg_conn()
+        await conn.fetchval("SELECT 1")
+        return True
+    except Exception:
+        return False
+    finally:
+        if conn is not None:
+            await conn.close()
+
+
+async def get_db() -> AsyncGenerator[asyncpg.Connection, None]:
+    conn = await open_asyncpg_conn()
+    try:
+        yield conn
+    finally:
+        await conn.close()
