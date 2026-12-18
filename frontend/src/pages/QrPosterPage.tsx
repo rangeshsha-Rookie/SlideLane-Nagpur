@@ -39,6 +39,11 @@ export default function QrPosterPage() {
   const z = ZONES[zone];
   const copy = POSTER_COPY[posterLang];
   const targetUrl = `${window.location.origin}/?hub=${zone}`;
+  const isLocalHost =
+    window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1";
+  const displayShortUrl = isLocalHost
+    ? `${z.shortUrl} (${window.location.host})`
+    : `${window.location.host}/?hub=${zone}`;
   const fileSlug = `sidelane-${zone.toLowerCase()}-${posterLang}`;
 
   useEffect(() => {
@@ -103,8 +108,8 @@ export default function QrPosterPage() {
     ctx.fillStyle = "#0F172A";
     ctx.fillRect(48, 765, out.width - 96, 128);
     ctx.fillStyle = "#FACC15";
-    ctx.font = "800 30px sans-serif";
-    ctx.fillText(z.shortUrl, out.width / 2, 820);
+    ctx.font = "800 22px sans-serif";
+    ctx.fillText(displayShortUrl, out.width / 2, 820, out.width - 120);
     ctx.fillStyle = "#E2E8F0";
     ctx.font = "600 18px sans-serif";
     ctx.fillText(copy.footer, out.width / 2, 862, out.width - 120);
@@ -321,7 +326,7 @@ export default function QrPosterPage() {
                 fontSize: 13,
               }}
             >
-              <div>{z.shortUrl}</div>
+              <div style={{ wordBreak: "break-all" }}>{displayShortUrl}</div>
               <div style={{ fontSize: 11, color: "#E2E8F0", fontWeight: 600, marginTop: 2 }}>
                 {copy.footer}
               </div>

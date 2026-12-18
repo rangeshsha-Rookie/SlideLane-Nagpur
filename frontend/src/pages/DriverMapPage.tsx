@@ -79,6 +79,20 @@ const FALLBACK_BOUNDARY_COORDS: Array<[number, number]> = [
   [21.172, 79.054],
 ];
 
+function isInsideNagpur(lat: number, lon: number): boolean {
+  return lat >= 21.05 && lat <= 21.25 && lon >= 78.95 && lon <= 79.2;
+}
+
+function approxKmBetween(lat1: number, lon1: number, lat2: number, lon2: number): number {
+  const toRad = (d: number) => (d * Math.PI) / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLon = toRad(lon2 - lon1);
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+  return Math.round(6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
+}
+
 interface Props {
   t: TranslationSet;
 }
@@ -105,6 +119,12 @@ export default function DriverMapPage({ t }: Props) {
   const [showBoundary, setShowBoundary] = useState<boolean>(true);
   const [showLandmarks, setShowLandmarks] = useState<boolean>(true);
   const [userLoc, setUserLoc] = useState<{ lat: number; lon: number; accuracy: number } | null>(null);
+  const [searchMode, setSearchMode] = useState<"hub" | "gps">("hub");
+
+  const isUserInNagpur = userLoc ? isInsideNagpur(userLoc.lat, userLoc.lon) : false;
+  const distToHubKm = userLoc
+    ? approxKmBetween(userLoc.lat, userLoc.lon, HUBS[hub].lat, HUBS[hub].lon)
+    : null;
 
   const mapRef = useRef<L.Map | null>(null);
   const tileLayerRef = useRef<L.TileLayer | null>(null);
@@ -114,9 +134,11 @@ export default function DriverMapPage({ t }: Props) {
   const userLocLayerRef = useRef<L.LayerGroup | null>(null);
 
   const loadBays = async (walkRadius = maxWalkM) => {
-    const center = HUBS[hub];
+    const useUserCoords = isUserInNagpur && searchMode === "gps" && userLoc !== null;
+    const targetLat = useUserCoords ? userLoc!.lat : HUBS[hub].lat;
+    const targetLon = useUserCoords ? userLoc!.lon : HUBS[hub].lon;
     try {
-      const data = await fetchNearbyParking(center.lat, center.lon, vehicle, walkRadius);
+      const data = await fetchNearbyParking(targetLat, targetLon, vehicle, walkRadius);
       setBays(data.results);
       setDemoMode(data.demo_mode);
       setIsOffline(false);
@@ -139,7 +161,7 @@ export default function DriverMapPage({ t }: Props) {
       () => loadBays(maxWalkM)
     );
     return stopStream;
-  }, [hub, vehicle, maxWalkM]);
+  }, [hub, vehicle, maxWalkM, searchMode, isUserInNagpur]);
 
   useEffect(() => {
     const timer = window.setInterval(() => setNowMs(Date.now()), 1000);
@@ -344,8 +366,21 @@ export default function DriverMapPage({ t }: Props) {
   }, [userLoc]);
 
   const handleRecenter = () => {
+    const centerOnHubWithNotice = (lat: number, lon: number) => {
+      const km = approxKmBetween(lat, lon, HUBS[hub].lat, HUBS[hub].lon);
+      mapRef.current?.setView([HUBS[hub].lat, HUBS[hub].lon], 16);
+      setSearchMode("hub");
+      setToastMsg(
+        `Your GPS is ~${km} km outside Nagpur. Map stays on ${HUBS[hub].shortLabel} — tap Navigate for turn-by-turn directions from your city.`
+      );
+    };
+
     if (userLoc) {
-      mapRef.current?.setView([userLoc.lat, userLoc.lon], 16);
+      if (isInsideNagpur(userLoc.lat, userLoc.lon)) {
+        mapRef.current?.setView([userLoc.lat, userLoc.lon], 16);
+      } else {
+        centerOnHubWithNotice(userLoc.lat, userLoc.lon);
+      }
       return;
     }
     if (navigator.geolocation) {
@@ -353,7 +388,11 @@ export default function DriverMapPage({ t }: Props) {
         (pos) => {
           const { latitude, longitude, accuracy } = pos.coords;
           setUserLoc({ lat: latitude, lon: longitude, accuracy });
-          mapRef.current?.setView([latitude, longitude], 16);
+          if (isInsideNagpur(latitude, longitude)) {
+            mapRef.current?.setView([latitude, longitude], 16);
+          } else {
+            centerOnHubWithNotice(latitude, longitude);
+          }
         },
         () => {
           mapRef.current?.setView([HUBS[hub].lat, HUBS[hub].lon], 16);
@@ -506,6 +545,32 @@ export default function DriverMapPage({ t }: Props) {
         </div>
 
         <div className="driver-cards-scroll">
+          {userLoc && !isUserInNagpur && (
+            <div className="card" style={{ background: "#EFF6FF", borderColor: "#3B82F6" }}>
+              <div style={{ fontSize: 12, fontWeight: 700, color: "#1E3A8A" }}>
+                Outside Nagpur (~{distToHubKm} km away) • Viewing destination parking in{" "}
+                <strong>{HUBS[hub].shortLabel}</strong>. Tap <em>Navigate</em> to route from your current city.
+              </div>
+            </div>
+          )}
+
+          {isUserInNagpur && (
+            <div className="chips-scroll" style={{ paddingBottom: 2 }}>
+              <button
+                className={searchMode === "hub" ? "chip active-blue" : "chip"}
+                onClick={() => setSearchMode("hub")}
+              >
+                Near {HUBS[hub].shortLabel.split(" (")[0]}
+              </button>
+              <button
+                className={searchMode === "gps" ? "chip active-blue" : "chip"}
+                onClick={() => setSearchMode("gps")}
+              >
+                Near My GPS
+              </button>
+            </div>
+          )}
+
           {isOffline && (
             <div className="card" style={{ background: "#FFFBEB", borderColor: "var(--status-amber)" }}>
               <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, fontWeight: 700, color: "#92400E" }}>
@@ -617,7 +682,10 @@ export default function DriverMapPage({ t }: Props) {
                     {b.parking_name}
                   </div>
                   <div className="muted tabular">
-                    Walk: <strong>{b.walking_distance_m}m</strong> (~{b.walk_back_minutes} min) •{" "}
+                    {isUserInNagpur && searchMode === "gps"
+                      ? "Walk from you:"
+                      : `Walk to ${HUBS[hub].shortLabel.split(" (")[0]}:`}{" "}
+                    <strong>{b.walking_distance_m}m</strong> (~{b.walk_back_minutes} min) •{" "}
                     {isCompact ? "Compact 4W / 2W" : "All 4W / SUV OK"}
                     {b.nearby_pois ? ` • Near ${b.nearby_pois}` : ""}
                   </div>
