@@ -148,6 +148,9 @@ def test_add_lane_curb_mode_and_footprint():
 def test_stale_lanes_surface_hourly_prior_estimated_data():
     store.reset(demo_mode=True)
     with TestClient(app) as client:
+        # Ensure no live/hydrated reports mask the stale-lane hourly prior fallback
+        store.occupancy_reports.clear()
+        store.entry_exit_events.clear()
         res = client.get(
             "/api/v1/parking/nearby?lat=21.1436&lon=79.0835&vehicle=2W&max_walk_m=600&hour_ist=18.5&limit=5"
         )
