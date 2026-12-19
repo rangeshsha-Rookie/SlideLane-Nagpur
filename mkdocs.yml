@@ -52,8 +52,11 @@ extra_javascript:
 
 nav:
   - Overview: index.md
+  - Why SideLane & ADRs: why-sidelane.md
   - Getting Started: getting-started.md
-  - Architecture & OMF CDS: architecture.md
+  - Architecture & Database: architecture.md
+  - OMF CDS & Data Dictionary: data-dictionary.md
   - Engines & Trust Rules: algorithms.md
   - API & RBAC Reference: api-reference.md
   - Field Operations & Rollout: field-operations.md
+  - Troubleshooting & Edge Cases: troubleshooting.md

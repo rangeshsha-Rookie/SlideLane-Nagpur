@@ -51,3 +51,48 @@ Unauthorized requests return `401 Unauthorized` or `403 Forbidden`.
 - `GET /api/v1/analytics/impact` — Kerb metres freed, check-ins, and SFPark band metrics
 - `GET /api/v1/analytics/gis` — Geo-coordinates for verified/screened/quarantined lanes & traffic corridors
 - `GET /api/v1/analytics/export` — Downloadable UTF-8 CSV report
+
+---
+
+## 3. Request & Response Examples
+
+### Discover Nearby Side-Lanes
+
+```bash
+curl "https://sidelane-nagpur-api-f747f6a27835.herokuapp.com/api/v1/parking/nearby?lat=21.1436&lon=79.0835&vehicle=2W&max_walk_m=650"
+```
+
+```json
+{
+  "zone": "ZONE-SIT",
+  "count": 7,
+  "results": [
+    {
+      "parking_id": "SL-CAND-015",
+      "parking_name": "Unnamed Residential Road (near Dik Hospital)",
+      "verification_status": "Remote_Screened",
+      "occupancy_state": "Available",
+      "walking_distance_m": 249.6,
+      "walk_back_minutes": 3.5,
+      "uses_hourly_prior": false
+    }
+  ]
+}
+```
+
+### Issue a Track-B Watchman Digital Pass (`JWT Required`)
+
+```bash
+curl -X POST "https://sidelane-nagpur-api-f747f6a27835.herokuapp.com/api/v1/occupancy/events" \
+  -H "Content-Type: application/json" \
+  -d '{"parking_id":"SL-CAND-004","event_type":"CHECK_IN","vehicle_type":"4W","session_token":"pass-101","pass_issued_inr":10}'
+```
+
+### Standard Error Codes
+
+| Status | Meaning | Common Cause |
+| :--- | :--- | :--- |
+| `401` | Unauthorized | Missing or expired staff Bearer JWT |
+| `403` | Forbidden | Role lacks permission (e.g., `shopkeeper` calling `/verification/parking`) |
+| `422` | Unprocessable Entity | Geo Guard bbox violation or invalid payload field |
+| `429` | Too Many Requests | Same `(session_hash, parking_id)` reported within `15m` cooldown |

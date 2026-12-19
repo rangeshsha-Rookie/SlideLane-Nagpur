@@ -19,8 +19,11 @@ SideLane Nagpur is a civic mobility platform designed to clear main-road congest
 
 ## Documentation Sections
 
+- **[Why SideLane & Design Decisions](why-sidelane.md):** Nagpur congestion context, Architecture Decision Records (ADRs), and data provenance.
 - **[Getting Started & Deployment](getting-started.md):** Local Python/Vite setup, Docker Compose + PostGIS, cloud deployment, and environment variables.
 - **[Architecture & Database](architecture.md):** 4-module signal stack, WebSocket live sync, 18-table PostGIS schema, Geo Guard, and Zero-PII security.
-- **[Engines & Trust Rules](algorithms.md):** Exponential occupancy decay, `? Uncertain` transparency, weighted trust, `2h` auto-quarantine circuit breaker, and side-lane-first ranking.
-- **[API & RBAC Reference](api-reference.md):** Full endpoint directory across Driver, Verifier/Watchman, Admin Ops, and NMC Analytics.
-- **[Field Operations & Ground Rollout](field-operations.md):** Dataset verification pipeline, Shopkeeper & Watchman SOPs, Pre-Choke QR signage, and 3-phase Nagpur deployment roadmap.
+- **[OMF CDS & Data Dictionary](data-dictionary.md):** Open Mobility Foundation `Curbs / Events / Metrics` mapping, ENUMs, and PostGIS tables.
+- **[Engines & Trust Rules](algorithms.md):** Exponential occupancy decay, `? Uncertain` transparency, weighted trust, `2h` auto-quarantine, and side-lane-first ranking.
+- **[API & RBAC Reference](api-reference.md):** Full endpoint directory, `curl`/JSON examples, and error codes.
+- **[Field Operations & Rollout](field-operations.md):** Dataset verification pipeline, Shopkeeper & Watchman SOPs, Pre-Choke QR signage, and 3-phase Nagpur deployment.
+- **[Troubleshooting & Edge Cases](troubleshooting.md):** Out-of-city GPS behavior, offline fallback, `2h` quarantine recovery, and `DEMO_MODE` cutover.
