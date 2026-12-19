@@ -1,16 +1,26 @@
-# SideLane Nagpur Documentation
+# SideLane Nagpur
 
-Welcome to the official documentation portal for **SideLane Nagpur** — a zero-hardware civic mobility platform built to clear congestion on Nagpur's commercial arteries (**Sitabuldi**, **Dharampeth**, and **Sadar**) by routing drivers into verified side lanes and Day-1 Track-B partner compounds.
+**Zero-Hardware Side-Lane Parking & Dynamic Curb Diversion for Indian Commercial Arteries**
 
-## Quick Links
+SideLane Nagpur is a civic mobility platform designed to clear main-road congestion in high-density market corridors—starting with **Sitabuldi (`ZONE-SIT`)**, **Dharampeth (`ZONE-DHA`)**, and **Sadar (`ZONE-SAD`)** in Nagpur—by diverting two-wheelers, compact four-wheelers, and quick-stop vehicles into verified side lanes and partner compounds without street sensors or mandatory app installs.
 
-- **Live Deployed PWA:** [`slidelane-nagpur.rangeshsha.workers.dev`](https://slidelane-nagpur.rangeshsha.workers.dev)
-- **Live FastAPI Swagger UI:** [`/docs`](https://sidelane-nagpur-api-f747f6a27835.herokuapp.com/docs)
-- **Live FastAPI ReDoc:** [`/redoc`](https://sidelane-nagpur-api-f747f6a27835.herokuapp.com/redoc)
-- **GitHub Repository:** [`rangeshsha-Rookie/SlideLane-Nagpur`](https://github.com/rangeshsha-Rookie/SlideLane-Nagpur)
+---
 
-## Where to Start
+## Live Services
 
-1. **For Hackathon Judges & NMC Officials:** Read [Engineering Journey, Dataset Verification & Phased Ground Rollout](ENGINEERING_JOURNEY_AND_GROUND_ROLLOUT.md) to see our real-world problem thesis, survey pipeline, scenario-based iterations, and 3-phase Nagpur deployment roadmap.
-2. **For Developers:** Check the [Team & Cloud Setup Guide](SideLane_Nagpur_Team_Manual_Setup_Guide.md) and [Database Migration Plan](Database_Migration_Plan.md).
-3. **For Product & UI Reviewers:** Explore the [PRD (v2.2)](SideLane_Nagpur_PRD_v2.1.md) and [UI/UX Simulation Blueprint](SideLane_Nagpur_UI_UX_Simulation_Blueprint.md).
+| Surface | URL | Purpose |
+| :--- | :--- | :--- |
+| **Driver & Staff PWA** | [`slidelane-nagpur.rangeshsha.workers.dev`](https://slidelane-nagpur.rangeshsha.workers.dev) | Zero-login driver map (`EN`/`मराठी`/`हिं`), Shopkeeper/Watchman portal, NMC Console & QR Studio |
+| **Backend API (Health)** | [`sidelane-nagpur-api-f747f6a27835.herokuapp.com/health`](https://sidelane-nagpur-api-f747f6a27835.herokuapp.com/health) | FastAPI + WebSocket service backed by Supabase PostGIS |
+| **Swagger API Docs** | [`/docs`](https://sidelane-nagpur-api-f747f6a27835.herokuapp.com/docs) | Interactive OpenAPI 3.1 endpoint explorer |
+| **ReDoc API Docs** | [`/redoc`](https://sidelane-nagpur-api-f747f6a27835.herokuapp.com/redoc) | Clean printable API specification |
+
+---
+
+## Documentation Sections
+
+- **[Getting Started & Deployment](getting-started.md):** Local Python/Vite setup, Docker Compose + PostGIS, cloud deployment, and environment variables.
+- **[Architecture & Database](architecture.md):** 4-module signal stack, WebSocket live sync, 18-table PostGIS schema, Geo Guard, and Zero-PII security.
+- **[Engines & Trust Rules](algorithms.md):** Exponential occupancy decay, `? Uncertain` transparency, weighted trust, `2h` auto-quarantine circuit breaker, and side-lane-first ranking.
+- **[API & RBAC Reference](api-reference.md):** Full endpoint directory across Driver, Verifier/Watchman, Admin Ops, and NMC Analytics.
+- **[Field Operations & Ground Rollout](field-operations.md):** Dataset verification pipeline, Shopkeeper & Watchman SOPs, Pre-Choke QR signage, and 3-phase Nagpur deployment roadmap.

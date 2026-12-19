@@ -39,13 +39,9 @@ markdown_extensions:
           format: !!python/name:pymdownx.superfences.fence_code_format
 
 nav:
-  - Home: index.md
-  - Engineering Journey & Rollout: ENGINEERING_JOURNEY_AND_GROUND_ROLLOUT.md
-  - Product & Architecture:
-      - PRD (v2.2): SideLane_Nagpur_PRD_v2.1.md
-      - Database Migration Plan: Database_Migration_Plan.md
-      - Handover Blueprint: SideLane_Nagpur_Codex_Handover_Blueprint_v2.1.md
-  - UI/UX & Setup Guides:
-      - UI/UX Simulation Blueprint: SideLane_Nagpur_UI_UX_Simulation_Blueprint.md
-      - Team & Cloud Setup Guide: SideLane_Nagpur_Team_Manual_Setup_Guide.md
-      - Figma Manual Guide: SideLane_Nagpur_Figma_Manual_Guide.md
+  - Overview: index.md
+  - Getting Started: getting-started.md
+  - Architecture & Database: architecture.md
+  - Engines & Trust Rules: algorithms.md
+  - API & RBAC Reference: api-reference.md
+  - Field Operations & Rollout: field-operations.md

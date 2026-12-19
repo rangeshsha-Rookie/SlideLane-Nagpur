@@ -15,7 +15,7 @@
 
 ---
 
-## In 30 Seconds: How SideLane Works *(For Judges, Civic Officers & Non-Tech Readers)*
+## How SideLane Works
 
 * **The Everyday Problem:** In busy Nagpur markets like **Sitabuldi, Dharampeth, and Sadar**, riders park along the main road and choke traffic—even when legal, safe side lanes just `50–100 m` away sit empty. Drivers skip side lanes because they **cannot see where the turn-off is**, **don't know if parking there is legal**, and **fear ₹30–₹50 illegal overcharging, dark alleys, or towing**.
 * **How SideLane Fixes It (No App Install, No Street Sensors):**
@@ -26,7 +26,7 @@
   5. **City Officials See Real Relief:** NMC and Traffic Police get a live dashboard showing which main roads cleared up, where encroachments keep happening, and which verified lanes are ready for signage.
 
 > **3.5-Minute End-to-End Walkthrough Video:** *(Recording in progress — `verified_local_app_demo_captioned.mp4` will be linked here once finalized.)*
-> **Full Engineering Story & Phased Rollout Plan:** See [`docs/ENGINEERING_JOURNEY_AND_GROUND_ROLLOUT.md`](docs/ENGINEERING_JOURNEY_AND_GROUND_ROLLOUT.md) for how we gathered & verified datasets, solved ground edge cases across iterations, and structured the 3-phase Nagpur deployment.
+> **Full Technical & Operational Documentation:** [`rangeshsha-rookie.github.io/SlideLane-Nagpur`](https://rangeshsha-rookie.github.io/SlideLane-Nagpur/) (Architecture, Trust Rules, API Reference & Phased Ground Rollout).
 
 ---
 
@@ -162,7 +162,7 @@ docker compose up --build
 ```
 *(Follow [`docs/SideLane_Nagpur_Team_Manual_Setup_Guide.md`](docs/SideLane_Nagpur_Team_Manual_Setup_Guide.md) for Vercel/Cloudflare Pages, Heroku `$13/mo` Student Pack / Azure `$100` backend deploy using [`Procfile`](Procfile), Supabase/Neon PostGIS setup, and `.tech`/`.app`/`.me` short QR domains.)*
 
-### 6.5 Judge & Evaluator Demo Credentials (`DEMO_MODE=true`)
+### 6.5 Demo Access & Role-Scoped Accounts (`DEMO_MODE=true`)
 
 Drivers require **zero login**. For **Shopkeeper / Watchman** and **NMC Admin** evaluation on [`slidelane-nagpur.rangeshsha.workers.dev`](https://slidelane-nagpur.rangeshsha.workers.dev), use the scoped demo accounts below (disabled when `DEMO_MODE=false` in production pilots):
 
