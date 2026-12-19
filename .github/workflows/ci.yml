@@ -24,7 +24,8 @@ jobs:
       - name: Run pytest suite
         env:
           DEMO_MODE: "true"
-        run: pytest -v
+          PYTHONPATH: "."
+        run: python -m pytest -v
 
   frontend-build:
     runs-on: ubuntu-latest

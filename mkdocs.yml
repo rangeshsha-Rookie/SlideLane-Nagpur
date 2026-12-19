@@ -18,13 +18,13 @@ theme:
   palette:
     - scheme: default
       primary: blue
-      accent: emerald
+      accent: teal
       toggle:
         icon: material/brightness-7
         name: Switch to dark mode
     - scheme: slate
       primary: blue
-      accent: emerald
+      accent: teal
       toggle:
         icon: material/brightness-4
         name: Switch to light mode
