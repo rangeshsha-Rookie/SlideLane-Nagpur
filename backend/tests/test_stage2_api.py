@@ -9,11 +9,14 @@ def _fresh_client() -> TestClient:
     return TestClient(app)
 
 
-def test_seed_loader_populates_top80_and_zones():
+def test_seed_loader_populates_sorted_triaged_and_zones():
     client = _fresh_client()
     r = client.get("/health")
     assert r.status_code == 200
-    assert r.json()["seeded_locations"] >= 80
+    assert r.json()["seeded_locations"] >= 60
+    assert "SL-CAND-007" not in store.locations
+    assert "SL-CAND-019" not in store.locations
+    assert store.locations["SL-CAND-004"]["allowed_vehicle_types"] == ["2W"]
 
 
 def test_occupancy_report_and_15min_dedup():

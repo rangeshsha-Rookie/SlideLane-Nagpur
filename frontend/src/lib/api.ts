@@ -1,6 +1,34 @@
+const _env = (import.meta as unknown as { env?: Record<string, string | boolean> }).env;
 export const API_BASE =
-  (import.meta as unknown as { env?: Record<string, string> }).env?.VITE_API_BASE_URL ||
-  "http://localhost:8000";
+  typeof _env?.VITE_API_BASE_URL === "string" && _env.VITE_API_BASE_URL.trim()
+    ? _env.VITE_API_BASE_URL.trim().replace(/\/+$/, "")
+    : _env?.DEV
+    ? ""
+    : "https://sidelane-nagpur-api-f747f6a27835.herokuapp.com";
+
+export const STREETVIEW_CDN_BASE =
+  (import.meta as unknown as { env?: Record<string, string> }).env?.VITE_STREETVIEW_BASE_URL ||
+  (import.meta as unknown as { env?: Record<string, string> }).env?.VITE_STREETVIEW_CDN_URL ||
+  "https://cxyliqqhxjkekaniitut.supabase.co/storage/v1/object/public/street-view-images";
+
+/** Resolve street-view relative paths to Supabase Storage CDN. */
+export function resolveStreetViewUrl(relPath?: string): string {
+  if (!relPath) return "";
+  const clean = relPath.trim();
+  if (!clean) return "";
+  if (clean.startsWith("http://") || clean.startsWith("https://")) return clean;
+  const objectPath = clean.replace(/^\/+/, "").replace(/^street_view_images\//, "");
+  if (!objectPath) return "";
+  return `${STREETVIEW_CDN_BASE.replace(/\/+$/, "")}/${objectPath}`;
+}
+
+export interface OperatingHoursRule {
+  start_min: number;
+  end_min: number;
+  mode: string;
+  allowed: string[];
+  label: string;
+}
 
 export interface ParkingCandidate {
   parking_id: string;
@@ -17,6 +45,12 @@ export interface ParkingCandidate {
   rank_score: number;
   suitability_score: number;
   road_width_estimate_m?: number;
+  vehicle_fit?: "2W_ONLY" | "COMPACT_4W" | "ALL_4W_SUV";
+  curb_use_mode?: string;
+  active_curb_mode?: string;
+  active_allowed_vehicles?: string[];
+  active_window_label?: string;
+  operating_hours_rules?: OperatingHoursRule[];
   lighting_proxy?: string;
   nearby_pois?: string;
   data_classification?: string;
@@ -25,17 +59,28 @@ export interface ParkingCandidate {
   occupancy_state?: "AVAILABLE" | "FILLING" | "FULL" | "UNKNOWN";
   occupancy_pct?: number | null;
   occupancy_is_stale?: boolean;
+  uses_hourly_prior?: boolean;
+  hourly_prior_pct?: number | null;
+  hourly_prior_label?: string;
 }
 
 export async function fetchNearbyParking(
   lat: number,
   lon: number,
-  vehicle: "2W" | "4W",
-  maxWalkM = 600
+  vehicle: "2W" | "4W" | "LOADING",
+  maxWalkM = 600,
+  opts?: { hourIst?: number; curbMode?: string }
 ): Promise<{ demo_mode: boolean; count: number; results: ParkingCandidate[] }> {
-  const res = await fetch(
-    `${API_BASE}/api/v1/parking/nearby?lat=${lat}&lon=${lon}&vehicle=${vehicle}&max_walk_m=${maxWalkM}&limit=12`
-  );
+  const qs = new URLSearchParams({
+    lat: String(lat),
+    lon: String(lon),
+    vehicle,
+    max_walk_m: String(maxWalkM),
+    limit: "12",
+  });
+  if (opts?.hourIst !== undefined) qs.set("hour_ist", String(opts.hourIst));
+  if (opts?.curbMode && opts.curbMode !== "ALL") qs.set("curb_mode", opts.curbMode);
+  const res = await fetch(`${API_BASE}/api/v1/parking/nearby?${qs.toString()}`);
   if (!res.ok) throw new Error(`API error ${res.status}`);
   return res.json();
 }
@@ -232,6 +277,53 @@ export async function partnerSignup(payload: {
   return res.json();
 }
 
+export interface PartnerRequestItem {
+  request_id: string;
+  full_name: string;
+  contact: string;
+  role: "shopkeeper" | "watchman";
+  zone: string;
+  lane_or_compound_name: string;
+  consent_note?: string;
+  status: "Pending_Field_Audit" | "Approved" | "Rejected";
+  reviewed_by?: string | null;
+  created_at?: string;
+}
+
+export async function fetchPartnerRequests(token: string): Promise<{
+  count: number;
+  requests: PartnerRequestItem[];
+}> {
+  const res = await fetch(`${API_BASE}/api/v1/auth/partner-requests`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (!res.ok) throw new Error(`Partner requests error ${res.status}`);
+  return res.json();
+}
+
+export async function decidePartnerRequest(
+  requestId: string,
+  decision: "Approved" | "Rejected",
+  token: string
+): Promise<{
+  request_id: string;
+  status: string;
+  reviewed_by: string;
+  login_id?: string;
+  temp_pin?: string;
+}> {
+  const res = await fetch(`${API_BASE}/api/v1/auth/partner-requests/${encodeURIComponent(requestId)}/decision`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ decision }),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(`${res.status}: ${err.detail || "Decision error"}`);
+  }
+  return res.json();
+}
+
 export async function fetchWatchmanSummary(parkingId?: string): Promise<{
   parking_id: string;
   total_passes_issued: number;
@@ -243,5 +335,44 @@ export async function fetchWatchmanSummary(parkingId?: string): Promise<{
   const q = parkingId ? `?parking_id=${encodeURIComponent(parkingId)}` : "";
   const res = await fetch(`${API_BASE}/api/v1/occupancy/watchman-summary${q}`);
   if (!res.ok) throw new Error(`Watchman summary error ${res.status}`);
+  return res.json();
+}
+
+export interface FeedbackItem {
+  feedback_id: string;
+  category: "Suggest New Lane" | "App Bug / UX" | "Wrong Rate / Sign";
+  location: string;
+  message: string;
+  contact?: string;
+  status: string;
+  created_at?: string;
+}
+
+export async function submitAppFeedback(payload: {
+  category: "Suggest New Lane" | "App Bug / UX" | "Wrong Rate / Sign";
+  location: string;
+  message: string;
+  contact?: string;
+}): Promise<{ feedback_id: string; status: string; message: string }> {
+  const res = await fetch(`${API_BASE}/api/v1/feedback`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.detail || `Feedback error ${res.status}`);
+  }
+  return res.json();
+}
+
+export async function fetchAppFeedback(token: string): Promise<{
+  count: number;
+  items: FeedbackItem[];
+}> {
+  const res = await fetch(`${API_BASE}/api/v1/feedback`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (!res.ok) throw new Error(`Feedback inbox error ${res.status}`);
   return res.json();
 }

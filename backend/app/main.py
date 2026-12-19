@@ -8,6 +8,7 @@ from fastapi.staticfiles import StaticFiles
 from app.api.v1.analytics import router as analytics_router
 from app.api.v1.auth import router as auth_router
 from app.api.v1.complaints import router as complaints_router
+from app.api.v1.feedback import router as feedback_router
 from app.api.v1.occupancy import router as occupancy_router
 from app.api.v1.verification import router as verification_router
 from app.config import settings
@@ -87,9 +88,11 @@ def list_zones():
 def nearby_parking(
     lat: float = Query(..., description="User latitude"),
     lon: float = Query(..., description="User longitude"),
-    vehicle: str = Query("2W", pattern="^(2W|4W)$"),
+    vehicle: str = Query("2W", pattern="^(2W|4W|LOADING)$"),
     max_walk_m: float = Query(400.0, ge=50.0, le=2000.0),
     limit: int = Query(10, ge=1, le=50),
+    hour_ist: float | None = Query(default=None, ge=0.0, le=24.0, description="Optional IST hour preview (e.g. 8.5, 14.0, 19.5)"),
+    curb_mode: str | None = Query(default=None, description="Optional filter: EXPRESS_15M, PUDO_DROP_OFF, LOADING_BAY, FLEX_ZONE, PARKING"),
 ):
     if not store.locations:
         store.reset(demo_mode=settings.DEMO_MODE)
@@ -100,6 +103,8 @@ def nearby_parking(
         vehicle_type=vehicle,
         max_walk_m=max_walk_m,
         include_remote_screened_demo=settings.DEMO_MODE,
+        hour_ist=hour_ist,
+        curb_mode=curb_mode,
     )
     return {
         "demo_mode": settings.DEMO_MODE,
@@ -112,6 +117,7 @@ app.include_router(auth_router)
 app.include_router(verification_router)
 app.include_router(occupancy_router)
 app.include_router(complaints_router)
+app.include_router(feedback_router)
 app.include_router(analytics_router)
 
 

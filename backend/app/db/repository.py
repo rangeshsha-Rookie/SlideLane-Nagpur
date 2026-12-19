@@ -28,6 +28,22 @@ async def ensure_seed_data(store: Any) -> None:
             "ALTER TABLE entry_exit_events ADD COLUMN IF NOT EXISTS pass_issued_inr INTEGER"
         )
         await conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS partner_onboarding_requests (
+                request_id TEXT PRIMARY KEY,
+                full_name TEXT NOT NULL,
+                contact TEXT NOT NULL,
+                role TEXT NOT NULL,
+                zone TEXT NOT NULL,
+                lane_or_compound_name TEXT NOT NULL,
+                consent_note TEXT DEFAULT '',
+                status TEXT NOT NULL DEFAULT 'Pending_Field_Audit',
+                reviewed_by TEXT,
+                created_at_utc TIMESTAMPTZ DEFAULT NOW()
+            )
+            """
+        )
+        await conn.execute(
             "ALTER TABLE parking_locations DROP CONSTRAINT IF EXISTS chk_parking_id_format"
         )
         await conn.execute(
@@ -249,6 +265,8 @@ async def persist_complaint(
         "Unsafe_Dark": "Unsafe_Dark",
     }
     db_cat = cat_map.get(category, "Blocked_Encroached")
+    import asyncpg
+
     conn = await open_asyncpg_conn()
     try:
         await conn.execute(
@@ -268,6 +286,8 @@ async def persist_complaint(
                 blocked_until,
                 parking_id,
             )
+    except asyncpg.ForeignKeyViolationError:
+        pass
     finally:
         await conn.close()
 
@@ -366,6 +386,72 @@ async def persist_new_parking_location(loc: dict) -> None:
             lon,
             allowed[:60],
         )
+        await conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS lane_curb_profiles (
+                parking_id TEXT PRIMARY KEY,
+                curb_use_mode TEXT NOT NULL DEFAULT 'PARKING',
+                max_vehicle_footprint TEXT DEFAULT 'Compact_4W_Hatchback',
+                road_width_estimate_m NUMERIC DEFAULT 6.5
+            )
+            """
+        )
+        await conn.execute(
+            """
+            INSERT INTO lane_curb_profiles (parking_id, curb_use_mode, max_vehicle_footprint, road_width_estimate_m)
+            VALUES ($1, $2, $3, $4)
+            ON CONFLICT (parking_id) DO UPDATE SET
+                curb_use_mode = EXCLUDED.curb_use_mode,
+                max_vehicle_footprint = EXCLUDED.max_vehicle_footprint,
+                road_width_estimate_m = EXCLUDED.road_width_estimate_m
+            """,
+            loc["parking_id"],
+            str(loc.get("curb_use_mode") or "FLEX_ZONE"),
+            str(loc.get("max_vehicle_footprint") or "Compact_4W_Hatchback"),
+            float(loc.get("road_width_estimate_m") or 6.5),
+        )
+    finally:
+        await conn.close()
+
+
+async def persist_location_verification(
+    parking_id: str,
+    new_status: str,
+    width_m: Optional[float] = None,
+) -> None:
+    conn = await open_asyncpg_conn()
+    try:
+        if new_status in ("Field_Verified", "Remote_Screened", "Rejected"):
+            await conn.execute(
+                """
+                UPDATE parking_locations
+                SET verification_status = $2::verification_status_enum
+                WHERE parking_id = $1
+                """,
+                parking_id,
+                new_status,
+            )
+        if width_m is not None:
+            await conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS lane_curb_profiles (
+                    parking_id TEXT PRIMARY KEY,
+                    curb_use_mode TEXT NOT NULL DEFAULT 'PARKING',
+                    max_vehicle_footprint TEXT DEFAULT 'Compact_4W_Hatchback',
+                    road_width_estimate_m NUMERIC DEFAULT 6.5
+                )
+                """
+            )
+            await conn.execute(
+                """
+                INSERT INTO lane_curb_profiles (parking_id, road_width_estimate_m)
+                VALUES ($1, $2)
+                ON CONFLICT (parking_id) DO UPDATE SET
+                    road_width_estimate_m = EXCLUDED.road_width_estimate_m
+                """,
+                parking_id,
+                float(width_m),
+            )
     finally:
         await conn.close()
 
@@ -381,17 +467,48 @@ async def persist_staff_user(user: dict) -> None:
     zid = _norm_zone_id(str(user.get("zone", "ZONE-SIT")))
     conn = await open_asyncpg_conn()
     try:
+        await conn.execute("ALTER TABLE user_accounts ADD COLUMN IF NOT EXISTS contact TEXT DEFAULT ''")
         await conn.execute(
             """
-            INSERT INTO user_accounts (user_id, full_name, password_hash, role, assigned_zone_id)
-            VALUES ($1, $2, $3, $4::user_role_enum, $5)
-            ON CONFLICT (user_id) DO NOTHING
+            INSERT INTO user_accounts (user_id, full_name, contact, password_hash, role, assigned_zone_id)
+            VALUES ($1, $2, $3, $4, $5::user_role_enum, $6)
+            ON CONFLICT (user_id) DO UPDATE SET
+                contact = EXCLUDED.contact,
+                password_hash = EXCLUDED.password_hash
             """,
             user["user_id"],
             user["full_name"],
-            "scoped-demo-hash",
+            str(user.get("contact") or ""),
+            user.get("password_hash") or "scoped-demo-hash",
             db_role,
             zid,
+        )
+    finally:
+        await conn.close()
+
+
+async def persist_partner_request(req: dict) -> None:
+    conn = await open_asyncpg_conn()
+    try:
+        await conn.execute(
+            """
+            INSERT INTO partner_onboarding_requests (
+                request_id, full_name, contact, role, zone,
+                lane_or_compound_name, consent_note, status, reviewed_by
+            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+            ON CONFLICT (request_id) DO UPDATE SET
+                status = EXCLUDED.status,
+                reviewed_by = EXCLUDED.reviewed_by
+            """,
+            req["request_id"],
+            req["full_name"],
+            req["contact"],
+            req["role"],
+            req["zone"],
+            req["lane_or_compound_name"],
+            req.get("consent_note", ""),
+            req["status"],
+            req.get("reviewed_by"),
         )
     finally:
         await conn.close()
@@ -488,6 +605,224 @@ async def hydrate_store_from_db(store: Any) -> int:
                 }
                 for e in evt_rows
             ]
+
+        req_rows = await conn.fetch(
+            """
+            SELECT request_id, full_name, contact, role, zone,
+                   lane_or_compound_name, consent_note, status, reviewed_by, created_at_utc
+            FROM partner_onboarding_requests
+            ORDER BY created_at_utc DESC
+            LIMIT 100
+            """
+        )
+        if req_rows:
+            store.partner_requests = [
+                {
+                    "request_id": r["request_id"],
+                    "full_name": r["full_name"],
+                    "contact": r["contact"],
+                    "role": r["role"],
+                    "zone": r["zone"],
+                    "lane_or_compound_name": r["lane_or_compound_name"],
+                    "consent_note": r["consent_note"] or "",
+                    "status": r["status"],
+                    "reviewed_by": r["reviewed_by"],
+                    "created_at": str(r["created_at_utc"] or ""),
+                }
+                for r in req_rows
+            ]
+
+        await conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS app_feedback (
+                feedback_id TEXT PRIMARY KEY,
+                category TEXT NOT NULL,
+                location TEXT DEFAULT '',
+                message TEXT NOT NULL,
+                contact TEXT DEFAULT '',
+                status TEXT NOT NULL DEFAULT 'OPEN',
+                created_at_utc TIMESTAMPTZ DEFAULT NOW()
+            )
+            """
+        )
+        fb_rows = await conn.fetch(
+            """
+            SELECT feedback_id, category, location, message, contact, status, created_at_utc
+            FROM app_feedback
+            ORDER BY created_at_utc DESC
+            LIMIT 100
+            """
+        )
+        if fb_rows:
+            store.feedback_items = [
+                {
+                    "feedback_id": f["feedback_id"],
+                    "category": f["category"],
+                    "location": f["location"] or "",
+                    "message": f["message"],
+                    "contact": f["contact"] or "",
+                    "status": f["status"],
+                    "created_at": str(f["created_at_utc"] or ""),
+                }
+                for f in fb_rows
+            ]
+
+        await conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS lane_curb_profiles (
+                parking_id TEXT PRIMARY KEY,
+                curb_use_mode TEXT NOT NULL DEFAULT 'PARKING',
+                max_vehicle_footprint TEXT DEFAULT 'Compact_4W_Hatchback',
+                road_width_estimate_m NUMERIC DEFAULT 6.5
+            )
+            """
+        )
+        profile_rows = await conn.fetch(
+            "SELECT parking_id, curb_use_mode, max_vehicle_footprint, road_width_estimate_m FROM lane_curb_profiles"
+        )
+        if profile_rows:
+            from data.seed_loader import assign_curb_profile
+
+            for pr in profile_rows:
+                loc = store.locations.get(pr["parking_id"])
+                if loc:
+                    w = float(pr["road_width_estimate_m"] or loc.get("road_width_estimate_m") or 6.5)
+                    loc["road_width_estimate_m"] = w
+                    loc["max_vehicle_footprint"] = pr["max_vehicle_footprint"] or "Compact_4W_Hatchback"
+                    mode, rules = assign_curb_profile(
+                        0,
+                        loc.get("parking_type", "On_Street_Side_Lane"),
+                        w,
+                        loc.get("allowed_vehicle_types", ["2W", "4W"]),
+                        preferred_mode=pr["curb_use_mode"],
+                    )
+                    loc["curb_use_mode"] = mode
+                    loc["operating_hours_rules"] = rules
+
+        await conn.execute("ALTER TABLE user_accounts ADD COLUMN IF NOT EXISTS contact TEXT DEFAULT ''")
+        user_rows = await conn.fetch(
+            "SELECT user_id, full_name, contact, password_hash, role::text, assigned_zone_id FROM user_accounts"
+        )
+        if user_rows:
+            db_to_app_role = {
+                "Shopkeeper": "shopkeeper",
+                "Parking_Attendant": "watchman",
+                "Verifier": "verifier",
+                "Admin": "admin",
+            }
+            existing_ids = {u.get("user_id") for u in store.staff_users}
+            for ur in user_rows:
+                if ur["user_id"] in existing_ids:
+                    continue
+                store.staff_users.append(
+                    {
+                        "user_id": ur["user_id"],
+                        "full_name": ur["full_name"],
+                        "contact": ur["contact"] or "",
+                        "password_hash": ur["password_hash"] or "",
+                        "role": db_to_app_role.get(ur["role"], "verifier"),
+                        "zone": ur["assigned_zone_id"] or "ZONE-SIT",
+                    }
+                )
+
+        try:
+            rep_rows = await conn.fetch(
+                """
+                SELECT parking_id, reporter_type::text, reported_state::text, session_hash, created_at_utc
+                FROM occupancy_reports
+                WHERE created_at_utc >= NOW() - INTERVAL '30 minutes'
+                ORDER BY created_at_utc ASC
+                LIMIT 200
+                """
+            )
+            if rep_rows:
+                db_role_weight = {
+                    "Authorized_Verifier": (1.0, "verified_surveyor"),
+                    "Parking_Attendant": (0.9, "paid_attendant"),
+                    "Shopkeeper": (0.85, "shopkeeper"),
+                    "Crowd_Driver": (0.5, "driver"),
+                }
+                db_state_pct = {"Likely_Full": 95.0, "Limited": 72.0, "Likely_Available": 20.0}
+                for rr in rep_rows:
+                    w, role_name = db_role_weight.get(rr["reporter_type"], (0.5, "driver"))
+                    store.occupancy_reports.append(
+                        {
+                            "parking_id": rr["parking_id"],
+                            "reported_pct": db_state_pct.get(rr["reported_state"], 50.0),
+                            "reporter_role": role_name,
+                            "reporter_weight": w,
+                            "session_hash": rr["session_hash"] or "",
+                            "created_at": rr["created_at_utc"] or datetime.now(timezone.utc),
+                            "expires_at_utc": None,
+                        }
+                    )
+        except Exception:
+            pass
+
+        try:
+            aud_rows = await conn.fetch(
+                """
+                SELECT audit_id, record_pk, action, new_values, changed_at_utc
+                FROM audit_logs
+                ORDER BY changed_at_utc DESC
+                LIMIT 100
+                """
+            )
+            if aud_rows:
+                store.audit_logs = []
+                for ar in reversed(aud_rows):
+                    nv = ar["new_values"]
+                    if isinstance(nv, str):
+                        try:
+                            nv = json.loads(nv)
+                        except Exception:
+                            nv = {}
+                    nv = nv if isinstance(nv, dict) else {}
+                    store.audit_logs.append(
+                        {
+                            "id": f"AUD-{ar['audit_id']}",
+                            "action": nv.get("detail") or ar["action"],
+                            "parking_id": ar["record_pk"] or "",
+                            "actor": nv.get("actor") or "system",
+                            "created_at": str(ar["changed_at_utc"] or ""),
+                        }
+                    )
+        except Exception:
+            pass
+
         return len(rows)
+    finally:
+        await conn.close()
+
+
+async def persist_app_feedback(item: dict) -> None:
+    conn = await open_asyncpg_conn()
+    try:
+        await conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS app_feedback (
+                feedback_id TEXT PRIMARY KEY,
+                category TEXT NOT NULL,
+                location TEXT DEFAULT '',
+                message TEXT NOT NULL,
+                contact TEXT DEFAULT '',
+                status TEXT NOT NULL DEFAULT 'OPEN',
+                created_at_utc TIMESTAMPTZ DEFAULT NOW()
+            )
+            """
+        )
+        await conn.execute(
+            """
+            INSERT INTO app_feedback (feedback_id, category, location, message, contact, status)
+            VALUES ($1, $2, $3, $4, $5, $6)
+            ON CONFLICT (feedback_id) DO NOTHING
+            """,
+            item["feedback_id"],
+            item["category"],
+            item.get("location", ""),
+            item["message"],
+            item.get("contact", ""),
+            item.get("status", "OPEN"),
+        )
     finally:
         await conn.close()

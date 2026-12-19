@@ -1,17 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import QRCode from "qrcode";
 import { Check, Copy, Download, Printer, Share2 } from "lucide-react";
+import { fetchNearbyParking, type ParkingCandidate } from "../lib/api";
 
-const ZONES: Record<string, { label: string; shortUrl: string }> = {
-  "ZONE-SIT": { label: "Sitabuldi (ZONE-SIT)", shortUrl: "sidelane.app/sit" },
-  "ZONE-DHA": { label: "Dharampeth (ZONE-DHA)", shortUrl: "sidelane.app/dha" },
-  "ZONE-SAD": { label: "Sadar (ZONE-SAD)", shortUrl: "sidelane.app/sad" },
+const ZONES: Record<string, { label: string; shortUrl: string; lat: number; lon: number }> = {
+  "ZONE-SIT": { label: "Sitabuldi (ZONE-SIT)", shortUrl: "sidelane.app/sit", lat: 21.1436, lon: 79.0835 },
+  "ZONE-DHA": { label: "Dharampeth (ZONE-DHA)", shortUrl: "sidelane.app/dha", lat: 21.1408, lon: 79.063 },
+  "ZONE-SAD": { label: "Sadar (ZONE-SAD)", shortUrl: "sidelane.app/sad", lat: 21.1586, lon: 79.0808 },
 };
 
-const POSTER_COPY: Record<
-  "en" | "mr" | "hi",
-  { warn: string; cta: string; footer: string }
-> = {
+const POLE_COPY: Record<"en" | "mr" | "hi", { warn: string; cta: string; footer: string }> = {
   en: {
     warn: "NO PARKING HERE — ₹500 FINE",
     cta: "Scan for Legal ₹5 Side-Lane Parking 80m Ahead →",
@@ -29,22 +27,100 @@ const POSTER_COPY: Record<
   },
 };
 
+const STANDEE_COPY: Record<"en" | "mr" | "hi", { warn: string; cta: string; footer: string }> = {
+  en: {
+    warn: "CUSTOMER PARKING • ₹5 SIDE-LANE",
+    cta: "Scan for Legal Nearby Parking & Save Spot →",
+    footer: "SideLane Nagpur • Partner Shop Guide",
+  },
+  mr: {
+    warn: "ग्राहक पार्किंग • ₹5 साइड-लेन",
+    cta: "जवळची अधिकृत पार्किंग शोधण्यासाठी स्कॅन करा →",
+    footer: "साइडलेन नागपूर • भागीदार दुकान मदत",
+  },
+  hi: {
+    warn: "ग्राहक पार्किंग • ₹5 साइड-लेन",
+    cta: "पास की वैध पार्किंग देखने के लिए स्कैन करें →",
+    footer: "साइडलेन नागपुर • पार्टनर शॉप गाइड",
+  },
+};
+
+const GATE_COPY: Record<"en" | "mr" | "hi", { warn: string; cta: string; footer: string }> = {
+  en: {
+    warn: "LEGAL TRACK-B PARKING • FIXED ₹10",
+    cta: "Scan to Check In & Unlock Rate Shield →",
+    footer: "Owner-Authorized Compound • Zero Overcharging",
+  },
+  mr: {
+    warn: "अधिकृत ट्रॅक-B पार्किंग • निश्चित ₹10",
+    cta: "चेक-इन आणि अधिकृत दर पावतीसाठी स्कॅन करा →",
+    footer: "मालक-मान्यताप्राप्त जागा • अतिरिक्त शुल्क नाही",
+  },
+  hi: {
+    warn: "वैध ट्रैक-B पार्किंग • तय ₹10 दर",
+    cta: "चेक-इन और रेट शील्ड के लिए स्कैन करें →",
+    footer: "मालिक-स्वीकृत परिसर • कोई अतिरिक्त शुल्क नहीं",
+  },
+};
+
 export default function QrPosterPage() {
   const [zone, setZone] = useState<string>("ZONE-SIT");
   const [format, setFormat] = useState<string>("Pole Board (A3)");
+  const [lanes, setLanes] = useState<ParkingCandidate[]>([]);
+  const [bayCode, setBayCode] = useState<string>("SL-CAND-006");
   const [posterLang, setPosterLang] = useState<"en" | "mr" | "hi">("en");
   const [copied, setCopied] = useState<boolean>(false);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
   const z = ZONES[zone];
-  const copy = POSTER_COPY[posterLang];
-  const targetUrl = `${window.location.origin}/?hub=${zone}`;
+  const isCounterSticker = format === "Shopkeeper Counter Sticker";
+  const isGateSticker = format === "Gate Sticker (15cm)";
+  const isStandee = format === "Counter Standee (A5)";
+  const needsBayPicker = isCounterSticker || isGateSticker;
+
+  useEffect(() => {
+    fetchNearbyParking(z.lat, z.lon, "2W", 1200)
+      .then((d) => {
+        setLanes(d.results);
+        if (d.results.length && !d.results.some((r) => r.parking_id === bayCode)) {
+          setBayCode(d.results[0].parking_id);
+        }
+      })
+      .catch(() => {});
+  }, [zone]);
+
+  const copy = isCounterSticker
+    ? {
+        warn: "STAFF ONLY — OVERFLOW BRAKE",
+        cta: `Partner Login Required • Lane ${bayCode || "SL-CAND-006"} →`,
+        footer: "Do Not Scan for Driver Parking • Partner Counter Use Only",
+      }
+    : isGateSticker
+    ? GATE_COPY[posterLang]
+    : isStandee
+    ? STANDEE_COPY[posterLang]
+    : POLE_COPY[posterLang];
+
+  const activeBay = bayCode.trim() || "SL-CAND-006";
+  const targetUrl = isCounterSticker
+    ? `${window.location.origin}/?tab=verifier&hub=${zone}&bay=${encodeURIComponent(activeBay)}`
+    : isGateSticker
+    ? `${window.location.origin}/?hub=${zone}&bay=${encodeURIComponent(activeBay)}`
+    : `${window.location.origin}/?hub=${zone}`;
   const isLocalHost =
     window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1";
-  const displayShortUrl = isLocalHost
+  const displayShortUrl = isCounterSticker
+    ? `${window.location.host}/?tab=verifier&bay=${activeBay}`
+    : isGateSticker
+    ? `${window.location.host}/?hub=${zone}&bay=${activeBay}`
+    : isLocalHost
     ? `${z.shortUrl} (${window.location.host})`
     : `${window.location.host}/?hub=${zone}`;
-  const fileSlug = `sidelane-${zone.toLowerCase()}-${posterLang}`;
+  const fileSlug = isCounterSticker
+    ? `sidelane-staff-${activeBay.toLowerCase()}`
+    : isGateSticker
+    ? `sidelane-gate-${activeBay.toLowerCase()}-${posterLang}`
+    : `sidelane-${zone.toLowerCase()}-${posterLang}`;
 
   useEffect(() => {
     if (!canvasRef.current) return;
@@ -205,7 +281,37 @@ export default function QrPosterPage() {
               <option value="Pole Board (A3)">Pole Board (A3 — Signal Pre-Choke)</option>
               <option value="Counter Standee (A5)">Counter Standee (A5 — Main-Street Shop)</option>
               <option value="Gate Sticker (15cm)">Gate / Shutter Sticker (Track-B)</option>
+              <option value="Shopkeeper Counter Sticker">Shopkeeper Counter Sticker (1-Tap Brake QR)</option>
             </select>
+
+            {needsBayPicker && (
+              <>
+                <label className="muted" style={{ fontWeight: 700 }}>
+                  Pre-Scoped Lane / Gate (`?bay=`)
+                </label>
+                {lanes.length > 0 ? (
+                  <select
+                    aria-label="Pre-Scoped Lane ID"
+                    value={bayCode}
+                    onChange={(e) => setBayCode(e.target.value)}
+                  >
+                    {lanes.map((l) => (
+                      <option key={l.parking_id} value={l.parking_id}>
+                        {l.parking_id} — {l.parking_name}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <input
+                    type="text"
+                    aria-label="Pre-Scoped Lane ID"
+                    value={bayCode}
+                    onChange={(e) => setBayCode(e.target.value)}
+                    placeholder="e.g. SL-CAND-006"
+                  />
+                )}
+              </>
+            )}
 
             <label className="muted" style={{ fontWeight: 700 }}>
               Poster Language
@@ -278,7 +384,17 @@ export default function QrPosterPage() {
             gap: 10,
           }}
         >
-          <span className="badge blue no-print" style={{ background: "#1E293B", color: "#93C5FD", borderColor: "#3B82F6" }}>
+          <span
+            className="badge blue no-print"
+            style={{
+              background: "#1E293B",
+              color: "#93C5FD",
+              borderColor: "#3B82F6",
+              whiteSpace: "normal",
+              textAlign: "center",
+              maxWidth: "100%",
+            }}
+          >
             Live {format} Preview • High-Contrast Outdoor Print
           </span>
 

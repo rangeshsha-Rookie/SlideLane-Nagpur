@@ -12,6 +12,8 @@ export interface SavedSpotPin {
   vehicle: "2W" | "4W";
   parked_at_ms: number;
   expires_at_ms: number;
+  duration_min?: number;
+  curb_mode?: string;
 }
 
 export function getOrCreateSessionToken(): string {

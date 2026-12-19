@@ -2,6 +2,7 @@
 
 > **Junction 2027 Hackathon — Problem 1: Hidden Parking in Nagpur's Side Lanes**  
 > **Pilot Corridors:** Sitabuldi (`ZONE-SIT`) · Dharampeth & Shankar Nagar (`ZONE-DHA`) · Sadar (`ZONE-SAD`)  
+> **Live App:** [`slidelane-nagpur.rangeshsha.workers.dev`](https://slidelane-nagpur.rangeshsha.workers.dev) · **Live API:** [`sidelane-nagpur-api-f747f6a27835.herokuapp.com`](https://sidelane-nagpur-api-f747f6a27835.herokuapp.com/health)  
 > **Repository:** [`rangeshsha-Rookie/SlideLane-Nagpur`](https://github.com/rangeshsha-Rookie/SlideLane-Nagpur) · **Maintainer:** [`rangeshsha@gmail.com`](mailto:rangeshsha@gmail.com)
 
 [![Stack](https://img.shields.io/badge/Stack-React%2018%20%7C%20FastAPI%20%7C%20PostGIS-2563EB)](#7-repository-architecture--tech-stack)
@@ -162,8 +163,8 @@ docker compose up --build
 
 | Layer | Implementation in Repo | Key Files |
 | :--- | :--- | :--- |
-| **Backend API & Engines** | Python 3.12, FastAPI, Uvicorn, Pydantic v2, SQLAlchemy 2.0 (async), `asyncpg`, `httpx`, WebSockets (`/ws/occupancy/{zone_id}`) | [`backend/app/main.py`](backend/app/main.py) · [`auth.py`](backend/app/api/v1/auth.py) · [`occupancy.py`](backend/app/api/v1/occupancy.py) · [`verification.py`](backend/app/api/v1/verification.py) · [`complaints.py`](backend/app/api/v1/complaints.py) · [`analytics.py`](backend/app/api/v1/analytics.py) |
-| **Frontend PWA** | React 18, TypeScript, Vite, Leaflet (`OpenStreetMap`), `en/mr/hi` i18n, offline `localStorage` fallback | [`DriverMapPage.tsx`](frontend/src/pages/DriverMapPage.tsx) · [`VerifierPage.tsx`](frontend/src/pages/VerifierPage.tsx) · [`AdminOpsPage.tsx`](frontend/src/pages/AdminOpsPage.tsx) · [`NmcDashboard.tsx`](frontend/src/pages/NmcDashboard.tsx) · [`QrPosterPage.tsx`](frontend/src/pages/QrPosterPage.tsx) |
+| **Backend API & Engines** | Python 3.12, FastAPI, Uvicorn, Pydantic v2, SQLAlchemy 2.0 (async), `asyncpg`, `httpx`, WebSockets (`/ws/occupancy/{zone_id}`) | [`backend/app/main.py`](backend/app/main.py) · [`auth.py`](backend/app/api/v1/auth.py) · [`occupancy.py`](backend/app/api/v1/occupancy.py) · [`verification.py`](backend/app/api/v1/verification.py) · [`complaints.py`](backend/app/api/v1/complaints.py) · [`feedback.py`](backend/app/api/v1/feedback.py) · [`analytics.py`](backend/app/api/v1/analytics.py) |
+| **Frontend PWA** | React 18, TypeScript, Vite, Leaflet (`OpenStreetMap`), 2-mode mobile bottom sheet, IST Flex-Zones & Loading/Zepto filter, `en/mr/hi` i18n, offline `localStorage` fallback | [`DriverMapPage.tsx`](frontend/src/pages/DriverMapPage.tsx) · [`VerifierPage.tsx`](frontend/src/pages/VerifierPage.tsx) · [`AdminOpsPage.tsx`](frontend/src/pages/AdminOpsPage.tsx) · [`NmcDashboard.tsx`](frontend/src/pages/NmcDashboard.tsx) · [`QrPosterPage.tsx`](frontend/src/pages/QrPosterPage.tsx) · [`FeedbackSupportModal.tsx`](frontend/src/components/FeedbackSupportModal.tsx) |
 | **PostgreSQL + PostGIS** | `18` tables, `9` ENUMs, GIST spatial indexes, Nagpur bbox constraint, `placeholder_flag` quarantine | [`PostgreSQL_Schema_v2.1.sql`](backend/app/db/migrations/PostgreSQL_Schema_v2.1.sql) · [`Migration_008_SideLane_Sync.sql`](backend/app/db/migrations/Migration_008_SideLane_Sync.sql) · [`seed_loader.py`](data/seed_loader.py) |
 | **Automated Tests** | Unit, RBAC, PostGIS geo guards, and Stage 2/6 wiring tests | [`test_core_engines.py`](backend/tests/test_core_engines.py) · [`test_stage2_api.py`](backend/tests/test_stage2_api.py) · [`test_api_rbac_and_geo.py`](backend/tests/test_api_rbac_and_geo.py) · [`test_stage6_db_wiring.py`](backend/tests/test_stage6_db_wiring.py) |
 

@@ -31,6 +31,49 @@ def test_shopkeeper_watchman_login_and_partner_signup():
     assert body["status"] == "Pending_Field_Audit"
     assert body["request_id"].startswith("REQ-")
 
+    # Unapproved contact cannot sign in yet
+    pre_login = client.post(
+        "/api/v1/auth/login",
+        json={"email": "9823012345", "password": "demo1234"},
+    )
+    assert pre_login.status_code == 401
+
+    # Verifier/Admin sees request in Partner Onboarding Queue and can approve it
+    v_login = client.post(
+        "/api/v1/auth/login",
+        json={"email": "verifier@sidelane.nagpur", "password": "demo1234"},
+    )
+    v_token = v_login.json()["access_token"]
+    reqs = client.get("/api/v1/auth/partner-requests", headers={"Authorization": f"Bearer {v_token}"})
+    assert reqs.status_code == 200
+    assert any(r["request_id"] == body["request_id"] for r in reqs.json()["requests"])
+
+    dec = client.post(
+        f"/api/v1/auth/partner-requests/{body['request_id']}/decision",
+        json={"decision": "Approved"},
+        headers={"Authorization": f"Bearer {v_token}"},
+    )
+    assert dec.status_code == 200
+    dec_body = dec.json()
+    assert dec_body["status"] == "Approved"
+    assert dec_body["login_id"] == "9823012345"
+    assert dec_body["temp_pin"].startswith("SL-")
+
+    # Wrong PIN still rejected, issued Temp PIN logs in with exact role & zone
+    bad_pin = client.post(
+        "/api/v1/auth/login",
+        json={"email": "9823012345", "password": "wrong-pin"},
+    )
+    assert bad_pin.status_code == 401
+
+    partner_login = client.post(
+        "/api/v1/auth/login",
+        json={"email": "+91 98230 12345", "password": dec_body["temp_pin"]},
+    )
+    assert partner_login.status_code == 200
+    assert partner_login.json()["role"] == "shopkeeper"
+    assert partner_login.json()["zone"] == "ZONE-SIT"
+
 
 def test_watchman_pass_summary_tracks_issued_passes():
     before = client.get("/api/v1/occupancy/watchman-summary", params={"parking_id": "NGP-SIT-001"})

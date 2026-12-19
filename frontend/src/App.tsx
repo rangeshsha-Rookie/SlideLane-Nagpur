@@ -3,11 +3,13 @@ import {
   BarChart3,
   MapPin,
   Menu,
+  MessageSquareHeart,
   QrCode,
   ShieldAlert,
   Store,
   X,
 } from "lucide-react";
+import FeedbackSupportModal from "./components/FeedbackSupportModal";
 import { TRANSLATIONS, type Lang } from "./lib/i18n";
 import AdminOpsPage from "./pages/AdminOpsPage";
 import DriverMapPage from "./pages/DriverMapPage";
@@ -19,18 +21,26 @@ type PrimaryMode = "driver" | "verifier" | "municipal";
 type MunicipalSection = "nmc" | "admin" | "qr";
 
 export default function App() {
-  const [mode, setMode] = useState<PrimaryMode>("driver");
+  const [mode, setMode] = useState<PrimaryMode>(() => {
+    const q = new URLSearchParams(window.location.search);
+    const tab = (q.get("tab") || q.get("mode") || "").toLowerCase();
+    if (tab === "verifier" || q.get("bay")) return "verifier";
+    if (tab === "nmc" || tab === "municipal" || tab === "admin") return "municipal";
+    return "driver";
+  });
   const [municipalSection, setMunicipalSection] = useState<MunicipalSection>("nmc");
   const [lang, setLang] = useState<Lang>(() => {
     const saved = localStorage.getItem("sidelane_lang");
     return saved === "mr" || saved === "hi" ? saved : "en";
   });
   const [mobileMenuOpen, setMobileMenuOpen] = useState<boolean>(false);
+  const [feedbackOpen, setFeedbackOpen] = useState<boolean>(false);
 
   const t = TRANSLATIONS[lang];
 
   useEffect(() => {
     localStorage.setItem("sidelane_lang", lang);
+    document.documentElement.lang = lang;
   }, [lang]);
 
   const switchMode = (next: PrimaryMode) => {
@@ -42,9 +52,13 @@ export default function App() {
     <div className="app-shell">
       <header className="top-nav">
         <div className="brand-wrap">
-          <span className="brand-mark" aria-hidden="true">
-            <MapPin size={18} />
-          </span>
+          <img
+            src="/logo.jpg"
+            alt={t.appTitle}
+            className="brand-logo"
+            width={34}
+            height={34}
+          />
           <span className="brand-text">{t.appTitle}</span>
         </div>
 
@@ -67,6 +81,13 @@ export default function App() {
               onClick={() => switchMode("municipal")}
             >
               <BarChart3 size={14} /> {t.municipalTab}
+            </button>
+            <button
+              className="btn sm"
+              onClick={() => setFeedbackOpen(true)}
+              aria-label="Feedback and Support"
+            >
+              <MessageSquareHeart size={14} /> Help
             </button>
           </nav>
 
@@ -120,8 +141,19 @@ export default function App() {
           >
             <BarChart3 size={16} /> {t.municipalTab}
           </button>
+          <button
+            className="btn"
+            onClick={() => {
+              setMobileMenuOpen(false);
+              setFeedbackOpen(true);
+            }}
+          >
+            <MessageSquareHeart size={16} /> Feedback &amp; Helpline
+          </button>
         </div>
       )}
+
+      {feedbackOpen && <FeedbackSupportModal onClose={() => setFeedbackOpen(false)} />}
 
       <main className="main-area">
         {mode === "driver" && <DriverMapPage t={t} />}

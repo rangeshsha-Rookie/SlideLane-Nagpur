@@ -43,8 +43,10 @@ export default function ActiveParkedView({
   const [issueStatus, setIssueStatus] = useState<string>("");
 
   const remainingMs = Math.max(0, pin.expires_at_ms - nowMs);
-  const elapsedMin = Math.floor((nowMs - pin.parked_at_ms) / 60000);
-  const slabAlert = elapsedMin >= 105;
+  const totalMin = pin.duration_min || 120;
+  const isExpress = totalMin <= 15 || pin.curb_mode === "EXPRESS_15M";
+  const elapsedMin = Math.min(totalMin, Math.max(0, Math.floor((nowMs - pin.parked_at_ms) / 60000)));
+  const slabAlert = elapsedMin >= (isExpress ? 12 : 105);
 
   const submitIssue = async (
     category: "Overcharging" | "Blocked_Encroached" | "Unsafe_Dark" | "Signage_Conflict",
@@ -59,49 +61,51 @@ export default function ActiveParkedView({
         note: `Driver issue report (${label})${searchTime ? ` | Search time: ${searchTime}` : ""}`,
       });
       setIssueStatus(
-        res.quarantined
-          ? `${label} logged — lane auto-quarantined for 2h.`
-          : `${label} logged — thank you for keeping SideLane accurate.`
+        (res.quarantined ? t.issueQuarantinedOnline : t.issueLoggedOnline).replace("{label}", label)
       );
     } catch {
-      setIssueStatus(`${label} saved locally (offline).`);
+      setIssueStatus(t.issueLoggedOffline.replace("{label}", label));
     }
   };
 
   return (
     <div className={slabAlert ? "card alert-card" : "card saved-card"}>
       <div className="row-between">
-        <div>
+        <div style={{ minWidth: 0 }}>
           <span className="badge ok">
             <CheckCircle2 size={12} /> {t.activeCheckIn}
           </span>
           <h3 style={{ margin: "6px 0 0", fontSize: 16 }}>{pin.parking_name}</h3>
         </div>
-        <span className="badge blue">{pin.vehicle}</span>
+        <span className="badge blue" style={{ flexShrink: 0 }}>{pin.vehicle}</span>
       </div>
 
-      {/* 2-Hr Slab Countdown */}
+      {/* Adaptive 2-Hr Slab / 15-Min Express Countdown */}
       <div className="card" style={{ padding: 10 }}>
         <div className="row-between">
           <span className="muted" style={{ fontWeight: 700 }}>
-            2-Hr NMC Slab Timer
+            {isExpress ? t.expressTimerTitle : t.slabTimerTitle}
           </span>
-          <span className="muted tabular">{elapsedMin} / 120 min</span>
+          <span className="muted tabular">{elapsedMin} / {totalMin} {t.minAbbr}</span>
         </div>
-        <div className="timer-readout tabular">{formatCountdown(remainingMs)} left</div>
+        <div className="timer-readout tabular">{formatCountdown(remainingMs)} {t.leftLabel}</div>
         <div className="progress-track">
           <div
             className="progress-fill"
             style={{
-              width: `${Math.min(100, Math.round((elapsedMin / 120) * 100))}%`,
-              background: slabAlert ? "var(--status-crimson)" : "var(--status-emerald)",
+              width: `${Math.min(100, Math.round((elapsedMin / totalMin) * 100))}%`,
+              background: slabAlert ? "var(--status-crimson)" : isExpress ? "var(--status-amber)" : "var(--status-emerald)",
             }}
           />
         </div>
         <div className="muted">
           {slabAlert
-            ? "Alert: Approaching 2-hr ₹10 slab escalation!"
-            : "Alerts at 1h 45m before next ₹10 slab"}
+            ? isExpress
+              ? t.expressAlertNow
+              : t.slabAlertNow
+            : isExpress
+            ? t.expressAlertSoon
+            : t.slabAlertSoon}
         </div>
       </div>
 
@@ -136,7 +140,7 @@ export default function ActiveParkedView({
           onClick={() => onReroute(nextBest)}
         >
           <span style={{ textAlign: "left" }}>
-            <strong>Full or Blocked?</strong> → {nextBest.parking_name} ({nextBest.walking_distance_m}m)
+            <strong>{t.fullOrBlockedLabel}</strong> → {nextBest.parking_name} ({nextBest.walking_distance_m}m)
           </span>
           <Navigation size={15} />
         </button>
@@ -148,13 +152,17 @@ export default function ActiveParkedView({
           {t.searchTimeQuestion}
         </div>
         <div className="chips-scroll">
-          {["< 2 min", "2-5 min", "> 5 min"].map((opt) => (
+          {[
+            { val: "< 2 min", label: `< 2 ${t.minAbbr}` },
+            { val: "2-5 min", label: `2-5 ${t.minAbbr}` },
+            { val: "> 5 min", label: `> 5 ${t.minAbbr}` },
+          ].map((opt) => (
             <button
-              key={opt}
-              className={searchTime === opt ? "chip active-blue" : "chip"}
-              onClick={() => setSearchTime(opt)}
+              key={opt.val}
+              className={searchTime === opt.val ? "chip active-blue" : "chip"}
+              onClick={() => setSearchTime(opt.val)}
             >
-              {opt}
+              {opt.label}
             </button>
           ))}
         </div>
@@ -168,27 +176,27 @@ export default function ActiveParkedView({
         <div className="actions-grid-2">
           <button
             className="btn sm danger-outline"
-            onClick={() => submitIssue("Overcharging", "Unauthorized Fee")}
+            onClick={() => submitIssue("Overcharging", t.issueOvercharging)}
           >
-            <AlertTriangle size={14} /> Unauthorized Fee
+            <AlertTriangle size={14} /> {t.issueOvercharging}
           </button>
           <button
             className="btn sm warn-outline"
-            onClick={() => submitIssue("Blocked_Encroached", "Blocked / Encroached")}
+            onClick={() => submitIssue("Blocked_Encroached", t.issueBlocked)}
           >
-            <MapPin size={14} /> Blocked / Full
+            <MapPin size={14} /> {t.issueBlocked}
           </button>
           <button
             className="btn sm"
-            onClick={() => submitIssue("Unsafe_Dark", "Unsafe / Dark")}
+            onClick={() => submitIssue("Unsafe_Dark", t.issueDark)}
           >
-            <Moon size={14} /> Unsafe / Dark
+            <Moon size={14} /> {t.issueDark}
           </button>
           <button
             className="btn sm"
-            onClick={() => submitIssue("Signage_Conflict", "Wrong Signage")}
+            onClick={() => submitIssue("Signage_Conflict", t.issueSignage)}
           >
-            <Signpost size={14} /> Wrong Signage
+            <Signpost size={14} /> {t.issueSignage}
           </button>
         </div>
         {issueStatus && (

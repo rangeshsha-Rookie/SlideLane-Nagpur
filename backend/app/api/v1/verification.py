@@ -5,8 +5,9 @@ from fastapi import APIRouter, Header, HTTPException, Request
 from pydantic import BaseModel
 
 from app.api.v1.auth import decode_token
-from app.db.repository import persist_audit_event
+from app.db.repository import persist_audit_event, persist_location_verification
 from app.db.store import store
+from data.seed_loader import assign_curb_profile
 
 router = APIRouter(prefix="/api/v1/verification", tags=["verification"])
 
@@ -48,6 +49,11 @@ async def audit_location(
         }
     )
     if getattr(request.app.state, "db_enabled", False):
+        await persist_location_verification(
+            parking_id,
+            payload.new_status,
+            payload.confirmed_usable_width_m,
+        )
         await persist_audit_event(
             "parking_locations",
             parking_id,
@@ -68,6 +74,8 @@ class NewParkingIn(BaseModel):
     entrance_longitude: float
     road_width_estimate_m: float = 6.5
     allowed_vehicle_types: list[str] = ["2W", "4W"]
+    curb_use_mode: Literal["PARKING", "EXPRESS_15M", "PUDO_DROP_OFF", "LOADING_BAY", "FLEX_ZONE"] = "FLEX_ZONE"
+    max_vehicle_footprint: Literal["2W_Only", "Compact_4W_Hatchback", "All_4W_Incl_SUV"] = "Compact_4W_Hatchback"
 
 
 @router.post("/parking")
@@ -83,6 +91,18 @@ async def add_surveyed_lane(
         raise HTTPException(status_code=422, detail="Coordinates outside Nagpur bounds")
 
     pid = f"SL-NEW-{len(store.locations) + 1:03d}"
+    allowed_vehicles = (
+        ["2W"]
+        if payload.max_vehicle_footprint == "2W_Only"
+        else list(payload.allowed_vehicle_types or ["2W", "4W"])
+    )
+    curb_mode, operating_rules = assign_curb_profile(
+        len(store.locations),
+        "On_Street_Side_Lane",
+        payload.road_width_estimate_m,
+        allowed_vehicles,
+        preferred_mode=payload.curb_use_mode,
+    )
     loc_data = {
         "parking_id": pid,
         "parking_name": payload.parking_name,
@@ -90,11 +110,14 @@ async def add_surveyed_lane(
         "parking_type": "On_Street_Side_Lane",
         "verification_status": "Remote_Screened",
         "legal_status": "Source_Supported_Legal",
-        "allowed_vehicle_types": payload.allowed_vehicle_types,
+        "allowed_vehicle_types": allowed_vehicles,
         "total_physical_capacity": 16,
         "entrance_latitude": payload.entrance_latitude,
         "entrance_longitude": payload.entrance_longitude,
         "road_width_estimate_m": payload.road_width_estimate_m,
+        "curb_use_mode": curb_mode,
+        "operating_hours_rules": operating_rules,
+        "max_vehicle_footprint": payload.max_vehicle_footprint,
         "suitability_score": 82,
         "availability_score": 0.82,
         "temporarily_blocked_until": None,

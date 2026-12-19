@@ -91,3 +91,94 @@ def test_complaint_patch_users_impact_gis_and_export():
         exp = client.get("/api/v1/analytics/export")
         assert exp.status_code == 200
         assert "zone,total_locations" in exp.text
+
+
+def test_flex_zone_morning_loading_and_evening_2w_shift():
+    store.reset(demo_mode=True)
+    with TestClient(app) as client:
+        # Morning (08:30 AM IST): active LOADING_BAY slots surface for Zepto/Blinkit/shop delivery
+        morn = client.get(
+            "/api/v1/parking/nearby?lat=21.1436&lon=79.0835&vehicle=4W&max_walk_m=800&hour_ist=8.5&curb_mode=LOADING_BAY&limit=20"
+        )
+        assert morn.status_code == 200
+        morn_rows = morn.json()["results"]
+        assert len(morn_rows) > 0
+        assert any(r["active_curb_mode"] == "LOADING_BAY" for r in morn_rows)
+
+        # Evening Peak (07:30 PM IST): FLEX_ZONE lanes shift to 2W-only PUDO & are excluded for 4W
+        eve_4w = client.get(
+            "/api/v1/parking/nearby?lat=21.1436&lon=79.0835&vehicle=4W&max_walk_m=800&hour_ist=19.5&limit=30"
+        )
+        eve_2w = client.get(
+            "/api/v1/parking/nearby?lat=21.1436&lon=79.0835&vehicle=2W&max_walk_m=800&hour_ist=19.5&limit=30"
+        )
+        assert eve_4w.status_code == 200 and eve_2w.status_code == 200
+        assert not any(r["curb_use_mode"] == "FLEX_ZONE" for r in eve_4w.json()["results"])
+        assert any(
+            r["curb_use_mode"] == "FLEX_ZONE" and r["active_curb_mode"] == "PUDO_DROP_OFF"
+            for r in eve_2w.json()["results"]
+        )
+
+
+def test_add_lane_curb_mode_and_footprint():
+    store.reset(demo_mode=True)
+    with TestClient(app) as client:
+        tok = _login(client, "admin@sidelane.nagpur")
+        res = client.post(
+            "/api/v1/verification/parking",
+            json={
+                "parking_name": "Zero Mile Zepto Bay",
+                "zone": "Sitabuldi",
+                "entrance_latitude": 21.148,
+                "entrance_longitude": 79.081,
+                "road_width_estimate_m": 6.2,
+                "curb_use_mode": "LOADING_BAY",
+                "max_vehicle_footprint": "2W_Only",
+            },
+            headers={"Authorization": f"Bearer {tok}"},
+        )
+        assert res.status_code == 200
+        pid = res.json()["parking_id"]
+        saved = store.locations[pid]
+        assert saved["curb_use_mode"] == "LOADING_BAY"
+        assert saved["allowed_vehicle_types"] == ["2W"]
+        assert len(saved["operating_hours_rules"]) >= 3
+
+
+def test_stale_lanes_surface_hourly_prior_estimated_data():
+    store.reset(demo_mode=True)
+    with TestClient(app) as client:
+        res = client.get(
+            "/api/v1/parking/nearby?lat=21.1436&lon=79.0835&vehicle=2W&max_walk_m=600&hour_ist=18.5&limit=5"
+        )
+        assert res.status_code == 200
+        rows = res.json()["results"]
+        assert len(rows) > 0
+        first = rows[0]
+        assert first["uses_hourly_prior"] is True
+        assert first["hourly_prior_pct"] >= 60.0
+        assert "Estimated Data" in first["hourly_prior_label"]
+
+
+def test_feedback_submit_and_admin_inbox():
+    store.reset(demo_mode=True)
+    with TestClient(app) as client:
+        sub = client.post(
+            "/api/v1/feedback",
+            json={
+                "category": "Suggest New Lane",
+                "location": "Behind Bata, Sitabuldi",
+                "message": "Wide lit lane empty after 6 PM",
+            },
+        )
+        assert sub.status_code == 200
+        fid = sub.json()["feedback_id"]
+        assert fid.startswith("FB-")
+
+        # Unauthenticated read rejected
+        assert client.get("/api/v1/feedback").status_code == 401
+
+        tok = _login(client, "admin@sidelane.nagpur")
+        inbox = client.get("/api/v1/feedback", headers={"Authorization": f"Bearer {tok}"})
+        assert inbox.status_code == 200
+        assert any(i["feedback_id"] == fid for i in inbox.json()["items"])

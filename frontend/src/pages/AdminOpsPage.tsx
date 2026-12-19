@@ -2,23 +2,33 @@ import { useEffect, useState } from "react";
 import {
   AlertTriangle,
   CheckCircle2,
+  Copy,
+  Mail,
+  MessageSquare,
   PlusCircle,
   RefreshCw,
+  Send,
   ShieldAlert,
   ShieldCheck,
   UserPlus,
   XCircle,
 } from "lucide-react";
 import StaffAuthCard, { loadStaffSession } from "../components/StaffAuthCard";
+import StreetViewPhoto from "../components/StreetViewPhoto";
 import {
   API_BASE,
   auditParkingLocation,
   createStaffUser,
+  decidePartnerRequest,
+  fetchAppFeedback,
   fetchAuditLogs,
   fetchComplaints,
   fetchNearbyParking,
+  fetchPartnerRequests,
   patchComplaint,
+  type FeedbackItem,
   type ParkingCandidate,
+  type PartnerRequestItem,
   type StaffSession,
 } from "../lib/api";
 
@@ -47,7 +57,16 @@ export default function AdminOpsPage() {
   const [session, setSession] = useState<StaffSession | null>(() => loadStaffSession());
   const [err, setErr] = useState<string>("");
   const [auditMsg, setAuditMsg] = useState<string>("");
-  const [filter, setFilter] = useState<"all" | "quarantined" | "complaints" | "audit">("all");
+  const [filter, setFilter] = useState<"all" | "quarantined" | "complaints" | "audit" | "partners" | "feedback">("all");
+  const [partnerRequests, setPartnerRequests] = useState<PartnerRequestItem[]>([]);
+  const [feedbackItems, setFeedbackItems] = useState<FeedbackItem[]>([]);
+  const [issuedCred, setIssuedCred] = useState<{
+    requestId: string;
+    fullName: string;
+    loginId: string;
+    tempPin: string;
+  } | null>(null);
+  const [copiedCred, setCopiedCred] = useState<boolean>(false);
   const [auditLogs, setAuditLogs] = useState<
     Array<{ id: string; action: string; parking_id: string; actor: string; created_at: string }>
   >([]);
@@ -64,6 +83,8 @@ export default function AdminOpsPage() {
   const [laneLat, setLaneLat] = useState<string>("21.1432");
   const [laneLon, setLaneLon] = useState<string>("79.0806");
   const [laneWidth, setLaneWidth] = useState<string>("6.5");
+  const [laneCurbMode, setLaneCurbMode] = useState<"FLEX_ZONE" | "PARKING" | "EXPRESS_15M" | "PUDO_DROP_OFF" | "LOADING_BAY">("FLEX_ZONE");
+  const [laneFootprint, setLaneFootprint] = useState<"2W_Only" | "Compact_4W_Hatchback" | "All_4W_Incl_SUV">("Compact_4W_Hatchback");
   const [laneMsg, setLaneMsg] = useState<string>("");
 
   const isAuthorizedOfficial = Boolean(
@@ -82,6 +103,14 @@ export default function AdminOpsPage() {
     fetchAuditLogs()
       .then((res) => setAuditLogs(res.logs))
       .catch(() => {});
+    if (session?.access_token) {
+      fetchPartnerRequests(session.access_token)
+        .then((res) => setPartnerRequests(res.requests))
+        .catch(() => {});
+      fetchAppFeedback(session.access_token)
+        .then((res) => setFeedbackItems(res.items))
+        .catch(() => {});
+    }
   };
 
   useEffect(() => {
@@ -143,6 +172,8 @@ export default function AdminOpsPage() {
           entrance_latitude: Number(laneLat),
           entrance_longitude: Number(laneLon),
           road_width_estimate_m: Number(laneWidth) || 6.5,
+          curb_use_mode: laneCurbMode,
+          max_vehicle_footprint: laneFootprint,
         }),
       });
       const body = await res.json().catch(() => ({}));
@@ -235,6 +266,18 @@ export default function AdminOpsPage() {
         >
           Complaints ({data?.total_complaints ?? 0})
         </button>
+        <button
+          className={filter === "partners" ? "chip active-blue" : "chip"}
+          onClick={() => setFilter("partners")}
+        >
+          Partner Sign-Ups ({partnerRequests.length})
+        </button>
+        <button
+          className={filter === "feedback" ? "chip active-blue" : "chip"}
+          onClick={() => setFilter("feedback")}
+        >
+          Feedback ({feedbackItems.length})
+        </button>
       </div>
 
       {err && <div className="card alert-card">{err}</div>}
@@ -246,8 +289,184 @@ export default function AdminOpsPage() {
 
       {/* 2-Column Command Board (ui_06 / ui_09 / ss_7) */}
       <div className="console-split-2">
-        {/* Left Column: Triage & Field Audit */}
+        {/* Left Column: Partner Sign-Ups, Feedback Inbox, Triage & Field Audit */}
         <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+          {(filter === "all" || filter === "feedback") && (
+            <div className="card">
+              <div className="row-between">
+                <strong style={{ fontSize: 15 }}>Feedback &amp; Lane Suggestions ({feedbackItems.length})</strong>
+                <span className="badge blue">Inbox</span>
+              </div>
+              {feedbackItems.length === 0 ? (
+                <div className="muted">No app feedback or lane suggestions submitted yet.</div>
+              ) : (
+                feedbackItems.map((fb) => (
+                  <div key={fb.feedback_id} className="card" style={{ background: "var(--surface-subtle)", gap: 4 }}>
+                    <div className="row-between" style={{ flexWrap: "wrap", gap: 6 }}>
+                      <strong style={{ fontSize: 13 }}>{fb.feedback_id} — {fb.category}</strong>
+                      <span className="badge ok">{fb.status}</span>
+                    </div>
+                    {fb.location && <div className="muted" style={{ fontWeight: 600 }}>📍 {fb.location}</div>}
+                    <div className="muted">{fb.message}</div>
+                  </div>
+                ))
+              )}
+            </div>
+          )}
+
+          {(filter === "all" || filter === "partners") && (
+            <div className="card">
+              <div className="row-between">
+                <strong style={{ fontSize: 15 }}>Partner Onboarding Queue ({partnerRequests.length})</strong>
+                <span className="badge blue">Field Audit Required</span>
+              </div>
+              {issuedCred && (() => {
+                const raw = issuedCred.loginId.trim();
+                const digits = raw.replace(/\D/g, "");
+                const isPhone = !raw.includes("@") && digits.length >= 10;
+                const intlPhone = isPhone ? `91${digits.slice(-10)}` : "";
+                const appUrl = typeof window !== "undefined" ? window.location.origin : "https://slidelane-nagpur.rangeshsha.workers.dev";
+                const shareMsg = `SideLane Nagpur Partner Account Approved!\nPortal: ${appUrl}\nLogin ID: ${raw}\nTemp PIN: ${issuedCred.tempPin}\nSteps: Open Verifier / Watchman tab -> Sign In with Login ID & Temp PIN.`;
+                const waHref = intlPhone
+                  ? `https://wa.me/${intlPhone}?text=${encodeURIComponent(shareMsg)}`
+                  : `https://wa.me/?text=${encodeURIComponent(shareMsg)}`;
+                const secondaryHref = intlPhone
+                  ? `sms:+${intlPhone}?body=${encodeURIComponent(shareMsg)}`
+                  : `mailto:${encodeURIComponent(raw)}?subject=${encodeURIComponent("SideLane Nagpur Partner Login Credentials")}&body=${encodeURIComponent(shareMsg)}`;
+
+                return (
+                  <div
+                    className="card"
+                    style={{
+                      background: "#ECFDF5",
+                      borderColor: "var(--status-emerald)",
+                      padding: "10px 12px",
+                      gap: 8,
+                    }}
+                  >
+                    <div className="row-between" style={{ flexWrap: "wrap", gap: 6 }}>
+                      <span className="badge ok">
+                        <CheckCircle2 size={12} /> {issuedCred.requestId} Approved — Account Active
+                      </span>
+                      <button
+                        type="button"
+                        className="btn sm"
+                        style={{ minWidth: 136, justifyContent: "center" }}
+                        onClick={async () => {
+                          await navigator.clipboard?.writeText(shareMsg).catch(() => {});
+                          setCopiedCred(true);
+                          window.setTimeout(() => setCopiedCred(false), 2000);
+                        }}
+                      >
+                        <Copy size={13} /> {copiedCred ? "Copied!" : "Copy Credentials"}
+                      </button>
+                    </div>
+                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+                      <div style={{ background: "#FFFFFF", border: "1px solid #A7F3D0", borderRadius: 8, padding: "6px 8px" }}>
+                        <div className="muted" style={{ fontSize: 11 }}>Login ID</div>
+                        <div className="mono-id tabular">{issuedCred.loginId}</div>
+                      </div>
+                      <div style={{ background: "#FFFFFF", border: "1px solid #A7F3D0", borderRadius: 8, padding: "6px 8px" }}>
+                        <div className="muted" style={{ fontSize: 11 }}>1-Time Temp PIN</div>
+                        <div className="mono-id tabular" style={{ color: "var(--status-emerald-dark)" }}>{issuedCred.tempPin}</div>
+                      </div>
+                    </div>
+                    <div className="actions-grid-2">
+                      <a
+                        className="btn sm primary-emerald"
+                        href={waHref}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        <Send size={13} /> Send via WhatsApp
+                      </a>
+                      <a className="btn sm" href={secondaryHref}>
+                        {isPhone ? <MessageSquare size={13} /> : <Mail size={13} />}
+                        {isPhone ? "Send SMS" : "Send Email"}
+                      </a>
+                    </div>
+                    <div className="muted" style={{ color: "#065F46", fontSize: 11.5 }}>
+                      1-tap WhatsApp/SMS opens directly to {issuedCred.fullName} with Portal Link, Login ID &amp; Temp PIN pre-filled.
+                    </div>
+                  </div>
+                );
+              })()}
+              {partnerRequests.length === 0 ? (
+                <div className="muted">No partner onboarding requests submitted yet.</div>
+              ) : (
+                partnerRequests.map((req) => (
+                  <div key={req.request_id} className="card" style={{ background: "var(--surface-subtle)" }}>
+                    <div className="row-between" style={{ flexWrap: "wrap" }}>
+                      <div>
+                        <strong style={{ fontSize: 13 }}>
+                          {req.request_id} — {req.full_name}
+                        </strong>
+                        <div className="muted">
+                          {req.role} • {req.zone} • {req.contact}
+                        </div>
+                        <div className="muted">{req.lane_or_compound_name}</div>
+                      </div>
+                      <span
+                        className={
+                          req.status === "Approved"
+                            ? "badge ok"
+                            : req.status === "Rejected"
+                            ? "badge danger"
+                            : "badge warn"
+                        }
+                      >
+                        {req.status.replace(/_/g, " ")}
+                      </span>
+                    </div>
+                    {req.status === "Pending_Field_Audit" && session && (
+                      <div className="actions-grid-2">
+                        <button
+                          className="btn sm primary-emerald"
+                          onClick={async () => {
+                            try {
+                              const res = await decidePartnerRequest(req.request_id, "Approved", session.access_token);
+                              if (res.temp_pin && res.login_id) {
+                                setIssuedCred({
+                                  requestId: req.request_id,
+                                  fullName: req.full_name,
+                                  loginId: res.login_id,
+                                  tempPin: res.temp_pin,
+                                });
+                                setCopiedCred(false);
+                                setAuditMsg(`Approved ${req.request_id} (${req.full_name}) — Temp PIN: ${res.temp_pin}`);
+                              } else {
+                                setAuditMsg(`Approved ${req.request_id} (${req.full_name}) — account activated.`);
+                              }
+                              load();
+                            } catch (ex) {
+                              setErr(String(ex));
+                            }
+                          }}
+                        >
+                          <CheckCircle2 size={14} /> Approve &amp; Activate
+                        </button>
+                        <button
+                          className="btn sm danger-outline"
+                          onClick={async () => {
+                            try {
+                              await decidePartnerRequest(req.request_id, "Rejected", session.access_token);
+                              setAuditMsg(`Rejected ${req.request_id} (${req.full_name}).`);
+                              load();
+                            } catch (ex) {
+                              setErr(String(ex));
+                            }
+                          }}
+                        >
+                          <XCircle size={14} /> Reject
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                ))
+              )}
+            </div>
+          )}
+
           {data && (filter === "all" || filter === "quarantined") && (
             <div className="card">
               <div className="row-between">
@@ -326,11 +545,11 @@ export default function AdminOpsPage() {
                   <div className="row-between" style={{ flexWrap: "wrap" }}>
                     <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
                       {c.local_streetview_front && (
-                        <img
-                          src={`${API_BASE}/${c.local_streetview_front}`}
+                        <StreetViewPhoto
+                          path={c.local_streetview_front}
                           alt={c.parking_name}
-                          loading="lazy"
                           style={{ width: 48, height: 48, borderRadius: 6, objectFit: "cover", border: "1px solid var(--border-default)" }}
+                          fallback={null}
                         />
                       )}
                       <div>
@@ -386,6 +605,20 @@ export default function AdminOpsPage() {
             <div className="actions-grid-2">
               <input type="text" aria-label="Latitude" value={laneLat} onChange={(e) => setLaneLat(e.target.value)} />
               <input type="text" aria-label="Longitude" value={laneLon} onChange={(e) => setLaneLon(e.target.value)} />
+            </div>
+            <div className="actions-grid-2">
+              <select aria-label="Curb Use Mode" value={laneCurbMode} onChange={(e) => setLaneCurbMode(e.target.value as "FLEX_ZONE" | "PARKING" | "EXPRESS_15M" | "PUDO_DROP_OFF" | "LOADING_BAY")}>
+                <option value="FLEX_ZONE">Flex-Zone (Morning Loading + Evening 2W)</option>
+                <option value="LOADING_BAY">Loading Bay (Zepto/Blinkit/Shops)</option>
+                <option value="EXPRESS_15M">15m Express Quick-Stop</option>
+                <option value="PUDO_DROP_OFF">5m PUDO Lane Mouth</option>
+                <option value="PARKING">Standard All-Day Parking</option>
+              </select>
+              <select aria-label="Vehicle Footprint" value={laneFootprint} onChange={(e) => setLaneFootprint(e.target.value as "2W_Only" | "Compact_4W_Hatchback" | "All_4W_Incl_SUV")}>
+                <option value="Compact_4W_Hatchback">2W + Compact 4W</option>
+                <option value="All_4W_Incl_SUV">All 4W / SUV</option>
+                <option value="2W_Only">2W Only</option>
+              </select>
             </div>
             <button type="submit" className="btn primary-emerald">Save Location &amp; Run Geo Guard</button>
             {laneMsg && <div className="muted" style={{ fontWeight: 700 }}>{laneMsg}</div>}
@@ -452,7 +685,8 @@ export default function AdminOpsPage() {
             <div style={{ padding: "12px 14px", borderBottom: "1px solid var(--border-default)" }}>
               <strong style={{ fontSize: 14 }}>Immutable Audit Log (audit_logs)</strong>
             </div>
-            <table className="data-table">
+            <div style={{ width: "100%", overflowX: "auto" }}>
+              <table className="data-table">
               <thead>
                 <tr>
                   <th>ID</th>
@@ -478,6 +712,7 @@ export default function AdminOpsPage() {
                 )}
               </tbody>
             </table>
+            </div>
           </div>
         </div>
       </div>
