@@ -10,6 +10,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-1E293B)](LICENSE)
 
 [**Live App**](https://slidelane-nagpur.rangeshsha.workers.dev) ·
+[**Demo Video (9:16)**](https://drive.google.com/file/d/11ceOV-smL4TNSBKoemJ1oBGWq8LgHtH6/view?usp=sharing) ·
 [**Swagger API**](https://sidelane-nagpur-api-f747f6a27835.herokuapp.com/docs) ·
 [**Documentation Portal**](https://rangeshsha-rookie.github.io/SlideLane-Nagpur/) ·
 [**Quick Start**](#quick-start) ·
@@ -64,6 +65,8 @@ Nagpur's commercial arteries (**Sitabuldi, Dharampeth, Sadar**) choke during pea
 ---
 
 ## Screenshots
+
+> **Watch the 3.5-Minute End-to-End Mobile Walkthrough:** [SideLane Nagpur `9:16` Demo Video](https://drive.google.com/file/d/11ceOV-smL4TNSBKoemJ1oBGWq8LgHtH6/view?usp=sharing)
 
 Captured on [`slidelane-nagpur.rangeshsha.workers.dev`](https://slidelane-nagpur.rangeshsha.workers.dev) (`9:16` mobile viewport):
 
