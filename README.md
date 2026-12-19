@@ -142,5 +142,12 @@ cd frontend && npm ci && npm run dev
 - [ ] **Phase 1 Pilot (Days 1–30):** Sitabuldi Modi Lanes `1–3` + `5` Track-B compounds (`DEMO_MODE=false`, `Field_Verified` only).
 - [ ] **Phase 2–3 Scale:** Dharampeth & Sadar corridors → Citywide OMF `CDS` curb feed & Maha-Metro / `Aapli Bus` integration.
 
-**Governance:** [`CONTRIBUTING.md`](CONTRIBUTING.md) · [`SECURITY.md`](SECURITY.md) · [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md) · [`CHANGELOG.md`](CHANGELOG.md) · [MIT License](LICENSE)  
-**Maintainer:** [`rangeshsha-Rookie`](https://github.com/rangeshsha-Rookie) · [`rangeshsha@gmail.com`](mailto:rangeshsha@gmail.com)
+**Governance:** [`CONTRIBUTING.md`](CONTRIBUTING.md) · [`SECURITY.md`](SECURITY.md) · [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md) · [`CHANGELOG.md`](CHANGELOG.md) · [MIT License](LICENSE)
+
+### Team & Contact
+
+| Member | Email | LinkedIn |
+| :--- | :--- | :--- |
+| **Rangesh Gupta** | [`rangeshsha@gmail.com`](mailto:rangeshsha@gmail.com) | [LinkedIn](https://linkedin.com/in/rangesh-gupta) |
+| **Nikhil Prajapati** | [`prajapatinikhil598@gmail.com`](mailto:prajapatinikhil598@gmail.com) | [LinkedIn](https://www.linkedin.com/in/nikhil-prajapati-6948123b5) |
+| **Uttam Maurya** | [`uttammaurya7167@gmail.com`](mailto:uttammaurya7167@gmail.com) | [LinkedIn](https://www.linkedin.com/in/uttam-maurya7167) |
