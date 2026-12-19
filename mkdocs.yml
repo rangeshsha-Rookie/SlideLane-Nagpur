@@ -1,0 +1,51 @@
+site_name: SideLane Nagpur Docs
+site_description: Zero-Hardware Side-Lane Parking & Dynamic Curb Diversion for Nagpur (Sitabuldi, Dharampeth, Sadar)
+site_url: https://rangeshsha-rookie.github.io/SlideLane-Nagpur/
+repo_url: https://github.com/rangeshsha-Rookie/SlideLane-Nagpur
+repo_name: rangeshsha-Rookie/SlideLane-Nagpur
+
+theme:
+  name: material
+  palette:
+    - scheme: default
+      primary: blue
+      accent: emerald
+      toggle:
+        icon: material/brightness-7
+        name: Switch to dark mode
+    - scheme: slate
+      primary: blue
+      accent: emerald
+      toggle:
+        icon: material/brightness-4
+        name: Switch to light mode
+  features:
+    - navigation.tabs
+    - navigation.sections
+    - navigation.top
+    - search.suggest
+    - search.highlight
+    - content.code.copy
+
+markdown_extensions:
+  - admonition
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+
+nav:
+  - Home: index.md
+  - Engineering Journey & Rollout: ENGINEERING_JOURNEY_AND_GROUND_ROLLOUT.md
+  - Product & Architecture:
+      - PRD (v2.2): SideLane_Nagpur_PRD_v2.1.md
+      - Database Migration Plan: Database_Migration_Plan.md
+      - Handover Blueprint: SideLane_Nagpur_Codex_Handover_Blueprint_v2.1.md
+  - UI/UX & Setup Guides:
+      - UI/UX Simulation Blueprint: SideLane_Nagpur_UI_UX_Simulation_Blueprint.md
+      - Team & Cloud Setup Guide: SideLane_Nagpur_Team_Manual_Setup_Guide.md
+      - Figma Manual Guide: SideLane_Nagpur_Figma_Manual_Guide.md

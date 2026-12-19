@@ -1,0 +1,32 @@
+name: Bug Report
+description: Report a bug in the SideLane Nagpur PWA, API, or PostGIS data pipeline
+title: "[Bug]: "
+labels: ["bug", "triage"]
+body:
+  - type: dropdown
+    id: area
+    attributes:
+      label: Affected Area
+      options:
+        - Driver Map (PWA)
+        - Shopkeeper / Watchman Portal
+        - NMC Impact & Admin Ops
+        - QR Poster Studio
+        - FastAPI Backend / PostGIS
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Describe the issue clearly, including the zone (e.g., ZONE-SIT) or device viewport.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to Reproduce
+      placeholder: |
+        1. Open https://slidelane-nagpur.rangeshsha.workers.dev
+        2. Tap '...'
+        3. See error

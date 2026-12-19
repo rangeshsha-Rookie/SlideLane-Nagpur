@@ -2,9 +2,10 @@
 
 > **Junction 2027 Hackathon — Problem 1: Hidden Parking in Nagpur's Side Lanes**  
 > **Pilot Corridors:** Sitabuldi (`ZONE-SIT`) · Dharampeth & Shankar Nagar (`ZONE-DHA`) · Sadar (`ZONE-SAD`)  
-> **Live App:** [`slidelane-nagpur.rangeshsha.workers.dev`](https://slidelane-nagpur.rangeshsha.workers.dev) · **Live API:** [`sidelane-nagpur-api-f747f6a27835.herokuapp.com`](https://sidelane-nagpur-api-f747f6a27835.herokuapp.com/health)  
-> **Repository:** [`rangeshsha-Rookie/SlideLane-Nagpur`](https://github.com/rangeshsha-Rookie/SlideLane-Nagpur) · **Maintainer:** [`rangeshsha@gmail.com`](mailto:rangeshsha@gmail.com)
+> **Live App:** [`slidelane-nagpur.rangeshsha.workers.dev`](https://slidelane-nagpur.rangeshsha.workers.dev) · **Live API:** [`Health`](https://sidelane-nagpur-api-f747f6a27835.herokuapp.com/health) · [`Swagger UI (/docs)`](https://sidelane-nagpur-api-f747f6a27835.herokuapp.com/docs) · [`ReDoc (/redoc)`](https://sidelane-nagpur-api-f747f6a27835.herokuapp.com/redoc)  
+> **Docs Portal:** [`rangeshsha-rookie.github.io/SlideLane-Nagpur`](https://rangeshsha-rookie.github.io/SlideLane-Nagpur/) · **Repository:** [`rangeshsha-Rookie/SlideLane-Nagpur`](https://github.com/rangeshsha-Rookie/SlideLane-Nagpur) · **Maintainer:** [`rangeshsha@gmail.com`](mailto:rangeshsha@gmail.com)
 
+[![CI](https://img.shields.io/github/actions/workflow/status/rangeshsha-Rookie/SlideLane-Nagpur/ci.yml?branch=main&label=CI%20%28pytest%20%2B%20vite%29)](.github/workflows/ci.yml)
 [![Stack](https://img.shields.io/badge/Stack-React%2018%20%7C%20FastAPI%20%7C%20PostGIS-2563EB)](#7-repository-architecture--tech-stack)
 [![Hardware](https://img.shields.io/badge/Street%20Hardware-Zero%20Sensors%20(Day--1)-059669)](#2-why-smart-parking-projects-fail--how-sidelane-solves-it)
 [![Standard](https://img.shields.io/badge/Open%20Standard-OMF%20CDS%20Aligned-0D9488)](#3-evidence-base--four-module-signal-stack)
@@ -23,6 +24,9 @@
   3. **Park With Protection:** Tapping *"I Parked Here"* unlocks a 2-hour timer, a walk-back pin, and an **Official NMC Rate Shield** proving the legal fee—or a 1-tap **`#2` Reroute** button if a vendor/tempo has blocked the alley.
   4. **Local Shopkeepers & Watchmen Keep It Live:** Side-lane shopkeepers tap `FULL` when their lane nears capacity so their shutter stays clear; evening compound watchmen issue ₹10 digital passes (`+1 Pass`) and earn a per-vehicle share.
   5. **City Officials See Real Relief:** NMC and Traffic Police get a live dashboard showing which main roads cleared up, where encroachments keep happening, and which verified lanes are ready for signage.
+
+> **3.5-Minute End-to-End Walkthrough Video:** *(Recording in progress — `verified_local_app_demo_captioned.mp4` will be linked here once finalized.)*
+> **Full Engineering Story & Phased Rollout Plan:** See [`docs/ENGINEERING_JOURNEY_AND_GROUND_ROLLOUT.md`](docs/ENGINEERING_JOURNEY_AND_GROUND_ROLLOUT.md) for how we gathered & verified datasets, solved ground edge cases across iterations, and structured the 3-phase Nagpur deployment.
 
 ---
 
@@ -104,22 +108,23 @@ flowchart TD
 
 ---
 
-## 5. UI/UX Design System & Interactive Figma Prototype
+## 5. Live Deployed Mobile Walkthrough (`9:16`) & Design System
 
-Built for **100,000 lux Indian outdoor legibility** (`#F7F8FA` off-white surfaces, `#0F172A` slate ink $\ge 7:1$ WCAG AAA contrast, double-encoded color + icon + `2px` border + bold tabular pills, `48–56 px` touch targets):
+Every screenshot below is captured **directly from the live deployed production site** ([`slidelane-nagpur.rangeshsha.workers.dev`](https://slidelane-nagpur.rangeshsha.workers.dev)) on a `390×844` (`9:16`) mobile viewport—**no mockups or generated UI**:
 
-* **Live Interactive Figma File:** [**SideLane Nagpur — Prototype & Design System (`v2.2`)**](https://www.figma.com/design/gm3rZTilnTIdP4446eNaKA)
-  * **`Foundations`:** `13` spacing tokens, `9` radius tokens, `126` Core Colors, `95` semantic Light & Dark aliases, `26` `Plus Jakarta Sans` styles (+ `Anek Devanagari` Marathi support).
-  * **`Components`:** `12` custom vector icons, `5×5` (`25`-variant) `Button` set, `Badge`, `FilterChip`, `Input`, `MapPin`.
-  * **`Screens` (`17` frames, `196` component instances, `48` `Smart Animate` click transitions):**
-    * *Mobile (`13` frames):* `1A` Discovery Light & Dark, `1B` Lane Detail & Flex-Zone Window, `1C` मराठी UI & `15m Express`, `1D` `Unknown_Stale` + Hourly Prior, `2A` Active Parked & NMC Rate Shield, `2B` Quick Reroute & `2×2` Issue Grid, `2C` Geofence Exit Prompt & Trip Saved, `3A` Shopkeeper 4-Button Overflow Brake, `3B` Track-B Watchman ₹10 Digital Pass, `5A` Offline/Overflow (`800m` / Multi-Level), `5B` Staff Login, `5C` `401/403` Auth Guards & `DEMO_MODE`.
-    * *Desktop NMC Console (`4` frames):* `4A` Impact Overview (`60–80%` band, vector chart, Sitabuldi GIS), `4B` Complaint & Circuit-Breaker Triage (`GET/PATCH /complaints`), `4C` 3-Zone Comparison (`837 vs 838 ECS` conflict) + `POST /users` + CSV Export, `6A` Add Surveyed Lane (`POST /parking`), `audit_logs` & Pre-Choke QR Poster Studio.
+| Driver Map — Minimized (`9:16`) | Driver Map — Split Peek (`9:16`) | मराठी UI + `4W कार` (`9:16`) | Lane Details & Street View (`9:16`) |
+| :---: | :---: | :---: | :---: |
+| <img src="docs/screenshots/live_mobile/01_driver_map_minimized.png" width="190" alt="Live Driver Map Minimized" /> | <img src="docs/screenshots/live_mobile/02_driver_map_split_peek.png" width="190" alt="Live Driver Map Split Peek" /> | <img src="docs/screenshots/live_mobile/03_marathi_4w_filter.png" width="190" alt="Live Marathi 4W Filter" /> | <img src="docs/screenshots/live_mobile/04_lane_details_streetview.png" width="190" alt="Live Lane Details Street View" /> |
 
-| Driver Discovery (`1A`) | Active Rate Shield & Reroute (`2A/2B`) | Shopkeeper & Watchman (`3A/3B`) |
-| :---: | :---: | :---: |
-| ![Driver Discovery](ui_ux/ui_01_driver_discovery.jpg) | ![Active Parked & Reroute](ui_ux/ui_02_driver_active_reroute.jpg) | ![Shopkeeper & Watchman](ui_ux/ui_03_verifier_watchman.jpg) |
-| **Detail, मराठी & Stale (`1B/1C/1D`)** | **Geofence Exit & Auth (`2C/5C`)** | **NMC Triage, Multi-Zone & QR (`4B/4C/6B`)** |
-| ![Detail & Marathi Express](ui_ux/ui_07_driver_detail_marathi_express.jpg) | ![Exit & Auth Guards](ui_ux/ui_08_driver_exit_and_auth_errors.jpg) | ![Admin Triage & Zone Analytics](ui_ux/ui_09_admin_complaints_users_analytics.jpg) |
+| Active Parked & Reroute (`9:16`) | Feedback & Helpline (`9:16`) | Shopkeeper Overflow Brake (`9:16`) | Watchman Digital Pass (`9:16`) |
+| :---: | :---: | :---: | :---: |
+| <img src="docs/screenshots/live_mobile/09_active_parked_rate_shield.png" width="190" alt="Live Active Parked Rate Shield" /> | <img src="docs/screenshots/live_mobile/08_feedback_helpline_modal.png" width="190" alt="Live Feedback Helpline Modal" /> | <img src="docs/screenshots/live_mobile/10_shopkeeper_overflow_brake.png" width="190" alt="Live Shopkeeper Overflow Brake" /> | <img src="docs/screenshots/live_mobile/05_watchman_digital_pass.png" width="190" alt="Live Watchman Digital Pass" /> |
+
+| NMC Impact & GIS (`9:16`) | Admin Ops & Audit (`9:16`) | QR Studio Controls (`9:16`) | QR Pole Board Preview (`9:16`) |
+| :---: | :---: | :---: | :---: |
+| <img src="docs/screenshots/live_mobile/06_nmc_impact_gis_mobile.png" width="190" alt="Live NMC Impact GIS" /> | <img src="docs/screenshots/live_mobile/11_nmc_admin_ops_triage.png" width="190" alt="Live NMC Admin Ops Triage" /> | <img src="docs/screenshots/live_mobile/07_qr_poster_studio_mobile.png" width="190" alt="Live QR Studio Controls" /> | <img src="docs/screenshots/live_mobile/12_qr_poster_preview.png" width="190" alt="Live QR Pole Board Preview" /> |
+
+Built for **100,000 lux Indian outdoor legibility** (`#F7F8FA` off-white surfaces, `#0F172A` slate ink $\ge 7:1$ WCAG AAA contrast, double-encoded color + icon + `2px` border + bold tabular pills, `48–56 px` touch targets) and backed by our [**Live Interactive Figma Design System (`v2.2`)**](https://www.figma.com/design/gm3rZTilnTIdP4446eNaKA).
 
 *(Full screen button inventory in [`docs/SideLane_Nagpur_UI_UX_Simulation_Blueprint.md`](docs/SideLane_Nagpur_UI_UX_Simulation_Blueprint.md); manual Figma plugin guide in [`docs/SideLane_Nagpur_Figma_Manual_Guide.md`](docs/SideLane_Nagpur_Figma_Manual_Guide.md).)*
 
@@ -157,6 +162,29 @@ docker compose up --build
 ```
 *(Follow [`docs/SideLane_Nagpur_Team_Manual_Setup_Guide.md`](docs/SideLane_Nagpur_Team_Manual_Setup_Guide.md) for Vercel/Cloudflare Pages, Heroku `$13/mo` Student Pack / Azure `$100` backend deploy using [`Procfile`](Procfile), Supabase/Neon PostGIS setup, and `.tech`/`.app`/`.me` short QR domains.)*
 
+### 6.5 Judge & Evaluator Demo Credentials (`DEMO_MODE=true`)
+
+Drivers require **zero login**. For **Shopkeeper / Watchman** and **NMC Admin** evaluation on [`slidelane-nagpur.rangeshsha.workers.dev`](https://slidelane-nagpur.rangeshsha.workers.dev), use the scoped demo accounts below (disabled when `DEMO_MODE=false` in production pilots):
+
+| Role | Email | Password | Scope & Capabilities |
+| :--- | :--- | :--- | :--- |
+| **Shopkeeper** | `shopkeeper@sidelane.nagpur` | `demo1234` | Sitabuldi · 4-Button Overflow Brake (`OPEN`/`FILLING`/`FULL`/`BLOCKED`) |
+| **Watchman** | `watchman@sidelane.nagpur` | `demo1234` | Dharampeth · Track-B `₹5`/`₹10`/`₹20` Digital Pass & 50% share counter |
+| **Verifier** | `verifier@sidelane.nagpur` | `demo1234` | Sitabuldi · Field-audit gate & Partner onboarding review |
+| **NMC Admin** | `admin@sidelane.nagpur` | `demo1234` | `ALL` Zones · Full triage, quarantine override, Geo Guard & audit logs |
+
+### 6.6 Environment Variables Reference (`.env.example`)
+
+| Variable | Where Used | Purpose |
+| :--- | :--- | :--- |
+| `DATABASE_URL` | Backend (`FastAPI`) | PostgreSQL + PostGIS `asyncpg` connection string |
+| `DEMO_MODE` | Backend (`FastAPI`) | `true` enables screened staging lanes & demo staff presets; set `false` for live NMC pilot |
+| `JWT_SIGNING_KEY` | Backend (`FastAPI`) | Secret key for signing scoped staff JWT tokens |
+| `SESSION_HASH_SALT` | Backend (`FastAPI`) | Daily salt for Zero-PII SHA-256 `session_hash` deduplication |
+| `CORS_ORIGINS` | Backend (`FastAPI`) | Allowed frontend origins (`https://slidelane-nagpur.rangeshsha.workers.dev`) |
+| `VITE_API_BASE_URL` | Frontend (`Vite`) | Deployed FastAPI base URL |
+| `VITE_STREETVIEW_BASE_URL` | Frontend (`Vite`) | Public read-only street-view photo CDN base URL |
+
 ---
 
 ## 7. Repository Architecture & Tech Stack
@@ -164,9 +192,9 @@ docker compose up --build
 | Layer | Implementation in Repo | Key Files |
 | :--- | :--- | :--- |
 | **Backend API & Engines** | Python 3.12, FastAPI, Uvicorn, Pydantic v2, SQLAlchemy 2.0 (async), `asyncpg`, `httpx`, WebSockets (`/ws/occupancy/{zone_id}`) | [`backend/app/main.py`](backend/app/main.py) · [`auth.py`](backend/app/api/v1/auth.py) · [`occupancy.py`](backend/app/api/v1/occupancy.py) · [`verification.py`](backend/app/api/v1/verification.py) · [`complaints.py`](backend/app/api/v1/complaints.py) · [`feedback.py`](backend/app/api/v1/feedback.py) · [`analytics.py`](backend/app/api/v1/analytics.py) |
-| **Frontend PWA** | React 18, TypeScript, Vite, Leaflet (`OpenStreetMap`), 2-mode mobile bottom sheet, IST Flex-Zones & Loading/Zepto filter, `en/mr/hi` i18n, offline `localStorage` fallback | [`DriverMapPage.tsx`](frontend/src/pages/DriverMapPage.tsx) · [`VerifierPage.tsx`](frontend/src/pages/VerifierPage.tsx) · [`AdminOpsPage.tsx`](frontend/src/pages/AdminOpsPage.tsx) · [`NmcDashboard.tsx`](frontend/src/pages/NmcDashboard.tsx) · [`QrPosterPage.tsx`](frontend/src/pages/QrPosterPage.tsx) · [`FeedbackSupportModal.tsx`](frontend/src/components/FeedbackSupportModal.tsx) |
-| **PostgreSQL + PostGIS** | `18` tables, `9` ENUMs, GIST spatial indexes, Nagpur bbox constraint, `placeholder_flag` quarantine | [`PostgreSQL_Schema_v2.1.sql`](backend/app/db/migrations/PostgreSQL_Schema_v2.1.sql) · [`Migration_008_SideLane_Sync.sql`](backend/app/db/migrations/Migration_008_SideLane_Sync.sql) · [`seed_loader.py`](data/seed_loader.py) |
-| **Automated Tests** | Unit, RBAC, PostGIS geo guards, and Stage 2/6 wiring tests | [`test_core_engines.py`](backend/tests/test_core_engines.py) · [`test_stage2_api.py`](backend/tests/test_stage2_api.py) · [`test_api_rbac_and_geo.py`](backend/tests/test_api_rbac_and_geo.py) · [`test_stage6_db_wiring.py`](backend/tests/test_stage6_db_wiring.py) |
+| **Frontend PWA** | React 18, TypeScript, Vite, Leaflet (`OpenStreetMap`), 3-state Google-Maps mobile sheet (`Minimized ↔ Peek ↔ Expanded`), IST Flex-Zones & Loading/Zepto filter, `en/mr/hi` i18n, offline `localStorage` fallback | [`DriverMapPage.tsx`](frontend/src/pages/DriverMapPage.tsx) · [`VerifierPage.tsx`](frontend/src/pages/VerifierPage.tsx) · [`AdminOpsPage.tsx`](frontend/src/pages/AdminOpsPage.tsx) · [`NmcDashboard.tsx`](frontend/src/pages/NmcDashboard.tsx) · [`QrPosterPage.tsx`](frontend/src/pages/QrPosterPage.tsx) · [`FeedbackSupportModal.tsx`](frontend/src/components/FeedbackSupportModal.tsx) |
+| **PostgreSQL + PostGIS** | `18` tables, `9` ENUMs, GIST spatial indexes, Nagpur bbox constraint, `placeholder_flag` quarantine | [`PostgreSQL_Schema_v2.1.sql`](backend/app/db/migrations/PostgreSQL_Schema_v2.1.sql) · [`Migration_008_SideLane_Sync.sql`](backend/app/db/migrations/Migration_008_SideLane_Sync.sql) · [`seed_loader.py`](data/seed_loader.py) · [`ingest_field_survey.py`](data/ingest_field_survey.py) |
+| **Automated Tests & CI** | Unit, RBAC, PostGIS geo guards, field-survey ingestion, partner/watchman & Stage 2/6 wiring tests | [`test_core_engines.py`](backend/tests/test_core_engines.py) · [`test_stage2_api.py`](backend/tests/test_stage2_api.py) · [`test_api_rbac_and_geo.py`](backend/tests/test_api_rbac_and_geo.py) · [`test_stage6_db_wiring.py`](backend/tests/test_stage6_db_wiring.py) · [`test_partner_and_watchman_api.py`](backend/tests/test_partner_and_watchman_api.py) · [`test_field_survey_ingestion.py`](backend/tests/test_field_survey_ingestion.py) · [`test_master_plan_endpoints.py`](backend/tests/test_master_plan_endpoints.py) · [`ci.yml`](.github/workflows/ci.yml) |
 
 ---
 
@@ -176,12 +204,27 @@ docker compose up --build
 
 | Category | Canonical Files in `docs/` & `data/` |
 | :--- | :--- |
+| **Engineering Story & Rollout** | [`ENGINEERING_JOURNEY_AND_GROUND_ROLLOUT.md`](docs/ENGINEERING_JOURNEY_AND_GROUND_ROLLOUT.md) · [`CONTRIBUTING.md`](CONTRIBUTING.md) · [`SECURITY.md`](SECURITY.md) · [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md) · [`CHANGELOG.md`](CHANGELOG.md) |
 | **Product, SRS & Blueprint** | [`SideLane_Nagpur_PRD_v2.1.md`](docs/SideLane_Nagpur_PRD_v2.1.md) (v2.2) · [`SideLane_Nagpur_SRS_v2.1.docx`](docs/SideLane_Nagpur_SRS_v2.1.docx) (v2.2) · [`SideLane_Nagpur_Codex_Handover_Blueprint_v2.1.md`](docs/SideLane_Nagpur_Codex_Handover_Blueprint_v2.1.md) |
 | **UI/UX & Setup Guides** | [`SideLane_Nagpur_UI_UX_Simulation_Blueprint.md`](docs/SideLane_Nagpur_UI_UX_Simulation_Blueprint.md) · [`SideLane_Nagpur_Figma_Manual_Guide.md`](docs/SideLane_Nagpur_Figma_Manual_Guide.md) · [`SideLane_Nagpur_Team_Manual_Setup_Guide.md`](docs/SideLane_Nagpur_Team_Manual_Setup_Guide.md) |
 | **Architecture, API & Math** | [`OpenAPI_Specification_v1.1.yaml`](docs/OpenAPI_Specification_v1.1.yaml) · [`System_Architecture_Document.docx`](docs/System_Architecture_Document.docx) · [`Module_Architecture_Specification.docx`](docs/Module_Architecture_Specification.docx) · [`Occupancy_Engine_Specification.docx`](docs/Occupancy_Engine_Specification.docx) · [`Trust_and_Recommendation_Algorithms.docx`](docs/Trust_and_Recommendation_Algorithms.docx) · [`Database_Architecture_and_ERD_v2.1.docx`](docs/Database_Architecture_and_ERD_v2.1.docx) · [`Database_Migration_Plan.md`](docs/Database_Migration_Plan.md) |
 | **Governance, QA & Field Sheet** | [`Technology_Decision_Record.docx`](docs/Technology_Decision_Record.docx) · [`Testing_and_Deployment_Plan_v2.1.docx`](docs/Testing_and_Deployment_Plan_v2.1.docx) · [`Requirements_Traceability_Matrix_v2.1.xlsx`](docs/Requirements_Traceability_Matrix_v2.1.xlsx) · [`SideLane_Nagpur_Phase3_Implementation_Backlog_v2.1.xlsx`](docs/SideLane_Nagpur_Phase3_Implementation_Backlog_v2.1.xlsx) · [`SideLane_Nagpur_Tomorrow_Survey_Final_Sheet.xlsx`](docs/SideLane_Nagpur_Tomorrow_Survey_Final_Sheet.xlsx) |
-| **Nagpur Seed Datasets (`_v2`)** | [`Nagpur_Parking_Zones_v2.csv`](data/seeds_v2/Nagpur_Parking_Zones_v2.csv) (`6` zones) · [`Nagpur_Parking_Master_v2.csv`](data/seeds_v2/Nagpur_Parking_Master_v2.csv) (`18` rows) · [`Nagpur_Parking_Tariffs_v2.csv`](data/seeds_v2/Nagpur_Parking_Tariffs_v2.csv) (`16` rows) · [`Nagpur_Traffic_Data_v2.csv`](data/seeds_v2/Nagpur_Traffic_Data_v2.csv) (`34` rows) |
+| **Nagpur Seed Datasets (`_v2`)** | [`Nagpur_Parking_Zones_v2.csv`](data/seeds_v2/Nagpur_Parking_Zones_v2.csv) (`6` zones) · [`Nagpur_Parking_Master_v2.csv`](data/seeds_v2/Nagpur_Parking_Master_v2.csv) (`18` rows) · [`Nagpur_Parking_Tariffs_v2.csv`](data/seeds_v2/Nagpur_Parking_Tariffs_v2.csv) (`16` rows) · [`Nagpur_Traffic_Data_v2.csv`](data/seeds_v2/Nagpur_Traffic_Data_v2.csv) (`34` rows) · [`SideLane_Nagpur_Top80_Remote_Screened_Staging.csv`](data/seeds_v2/SideLane_Nagpur_Top80_Remote_Screened_Staging.csv) |
 | **Research & Audit** | [`SideLane_Nagpur_GitHub_Missing_Source_Analysis.docx`](docs/SideLane_Nagpur_GitHub_Missing_Source_Analysis.docx) · [`Final_Engineering_Consistency_and_Readiness_Audit_v2.1.docx`](docs/Final_Engineering_Consistency_and_Readiness_Audit_v2.1.docx) |
+
+---
+
+## 9. Roadmap & Data Citations
+
+### Phased Ground Rollout (`v2.2` → `v3.0`)
+- [x] **v2.2 Core Platform:** Zero-PII 3-state Driver PWA (`EN`/`मराठी`/`हिं`), Shopkeeper/Watchman portal, NMC GIS Impact & Admin RBAC, Pre-Choke QR Studio, PostGIS `18`-table persistence.
+- [ ] **Phase 1 (Days 1–30 Pilot):** Deploy A3 QR poles in Sitabuldi Modi Lanes `1–3` + `5` Track-B compounds with `DEMO_MODE=false` and `Field_Verified` lanes only.
+- [ ] **Phase 2 (Days 31–90 Corridor Scale):** Expand to Dharampeth (`WHC Rd`) and Sadar (`Mount Rd`) with ward-level Traffic Police triage SLAs.
+- [ ] **Phase 3 (Citywide Open Curb):** Publish **OMF Curb Data Specification (`CDS`)** feed for navigation apps & `Aapli Bus` / Maha-Metro feeder integration.
+
+### Research & Policy Citations
+* **Nagpur Benchmarks:** RITES Draft Comprehensive Mobility Plan (CMP) for Nagpur, Patni et al. (2017) Sitabuldi congestion study, ITDP Nagpur NMT Audits (2024–25), Nagpur Traffic Police enforcement records.
+* **Policy & Open Standards:** Maharashtra *Proof of Parking* policy, IIT Bombay NPTEL (`581_Parking`), Motor Vehicles Act Sec. `122`/`177`, GBNRTC SEMA, `SFpark` (`60–80%` kerb band), Open Mobility Foundation (`OMF CDS`), and OpenStreetMap (`© OpenStreetMap contributors`).
 
 ---
 

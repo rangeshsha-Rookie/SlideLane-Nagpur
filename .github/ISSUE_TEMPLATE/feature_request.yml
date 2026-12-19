@@ -1,0 +1,19 @@
+name: Feature / Corridor Request
+description: Propose a new side-lane corridor, NMC metric, or UX improvement
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Ground Problem or Use Case
+      description: What real-world Nagpur parking or curb-management need does this solve?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed Solution
+      description: Describe the expected behavior across Driver, Verifier, or NMC Console.
+    validations:
+      required: true
