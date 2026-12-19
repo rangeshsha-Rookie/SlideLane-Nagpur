@@ -766,28 +766,15 @@ export default function DriverMapPage({ t }: Props) {
 
     let target: SheetSnap = sheetSnap;
     if (dy > 44) {
-      target =
-        focusedBay && sheetSnap === "expanded" && finalY < minY - 40
-          ? "peek"
-          : "minimized";
+      target = sheetSnap === "expanded" && finalY < minY - 40 ? "peek" : "minimized";
     } else if (dy < -44) {
-      target =
-        !focusedBay && sheetSnap === "minimized"
-          ? "expanded"
-          : sheetSnap === "minimized" && finalY > peekY * 0.45
-          ? "peek"
-          : "expanded";
+      target = sheetSnap === "minimized" && finalY > peekY * 0.45 ? "peek" : "expanded";
     } else {
-      const dists: Array<[SheetSnap, number]> = focusedBay
-        ? [
-            ["expanded", Math.abs(finalY)],
-            ["peek", Math.abs(finalY - peekY)],
-            ["minimized", Math.abs(finalY - minY)],
-          ]
-        : [
-            ["expanded", Math.abs(finalY)],
-            ["minimized", Math.abs(finalY - minY)],
-          ];
+      const dists: Array<[SheetSnap, number]> = [
+        ["expanded", Math.abs(finalY)],
+        ["peek", Math.abs(finalY - peekY)],
+        ["minimized", Math.abs(finalY - minY)],
+      ];
       dists.sort((a, b) => a[1] - b[1]);
       target = dists[0][0];
     }
@@ -951,8 +938,8 @@ export default function DriverMapPage({ t }: Props) {
             className="sheet-header-main"
             onClick={() => {
               if (sheetSnap === "minimized") {
-                setSheetSnap(focusedBay ? "peek" : "expanded");
-              } else if (focusedBay && sheetSnap === "peek") {
+                setSheetSnap("peek");
+              } else if (sheetSnap === "peek") {
                 setSheetSnap("expanded");
               }
             }}
@@ -1000,25 +987,52 @@ export default function DriverMapPage({ t }: Props) {
                 <X size={15} />
               </button>
             </div>
-          ) : (
+          ) : sheetSnap === "minimized" ? (
             <button
               type="button"
               className="btn sm primary-blue sheet-chevron-btn"
-              aria-expanded={sheetSnap !== "minimized"}
-              onClick={() =>
-                setSheetSnap((cur) => (cur === "minimized" ? "expanded" : "minimized"))
-              }
+              aria-expanded={false}
+              onClick={() => setSheetSnap("peek")}
             >
-              {sheetSnap === "minimized" ? (
-                <>
-                  <ChevronUp size={15} /> {t.sheetAll} ({visibleBays.length})
-                </>
-              ) : (
-                <>
-                  <ChevronDown size={15} /> {t.sheetShowMap}
-                </>
-              )}
+              <ChevronUp size={15} /> {t.sheetAll} ({visibleBays.length})
             </button>
+          ) : sheetSnap === "peek" ? (
+            <div style={{ display: "flex", alignItems: "center", gap: 6, flexShrink: 0 }}>
+              <button
+                type="button"
+                className="btn sm primary-blue sheet-chevron-btn"
+                onClick={() => setSheetSnap("expanded")}
+              >
+                <ChevronUp size={15} /> {t.sheetAll}
+              </button>
+              <button
+                type="button"
+                className="btn sm sheet-close-btn"
+                aria-label={t.sheetShowMap}
+                title={t.sheetShowMap}
+                onClick={() => setSheetSnap("minimized")}
+              >
+                <ChevronDown size={15} />
+              </button>
+            </div>
+          ) : (
+            <div style={{ display: "flex", alignItems: "center", gap: 6, flexShrink: 0 }}>
+              <button
+                type="button"
+                className="btn sm sheet-chevron-btn"
+                onClick={() => setSheetSnap("peek")}
+              >
+                <ChevronDown size={15} /> {t.sheetShowMap}
+              </button>
+              <button
+                type="button"
+                className="btn sm sheet-close-btn"
+                aria-label="Minimize sheet"
+                onClick={() => setSheetSnap("minimized")}
+              >
+                <X size={15} />
+              </button>
+            </div>
           )}
         </div>
 
