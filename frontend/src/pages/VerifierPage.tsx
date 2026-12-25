@@ -94,6 +94,14 @@ export default function VerifierPage({ t }: Props) {
 
   const selectedLane = lanes.find((l) => l.parking_id === selectedId);
 
+  useEffect(() => {
+    if (!selectedLane) return;
+    const st = selectedLane.occupancy_state;
+    if (st === "FULL") setActiveBrake("FULL");
+    else if (st === "FILLING") setActiveBrake("FILLING");
+    else setActiveBrake("OPEN");
+  }, [selectedId, selectedLane?.occupancy_state]);
+
   const sendState = async (pct: number, label: BrakeState) => {
     setActiveBrake(label);
     if (!selectedId) return;
@@ -104,6 +112,13 @@ export default function VerifierPage({ t }: Props) {
         reporter_role: "shopkeeper",
         session_token: `${getOrCreateSessionToken()}-${Date.now()}`,
       });
+      setLanes((prev) =>
+        prev.map((l) =>
+          l.parking_id === selectedId
+            ? { ...l, occupancy_state: res.state, occupancy_pct: res.occupancy_pct }
+            : l
+        )
+      );
       setFeedback(`Updated ${selectedId} → ${label} (${res.state}, ${res.occupancy_pct}%)`);
     } catch (e) {
       setFeedback(String(e));

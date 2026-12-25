@@ -16,6 +16,7 @@ from app.db.repository import ensure_seed_data, hydrate_store_from_db
 from app.db.session import probe_database
 from app.db.store import store
 from app.services.recommender import rank_parking_candidates
+from app.ws import ws_manager
 
 
 @asynccontextmanager
@@ -47,22 +48,6 @@ for _sv_dir in (_REPO_ROOT / "street_view_images", _REPO_ROOT.parent / "street_v
     if _sv_dir.is_dir():
         app.mount("/street_view_images", StaticFiles(directory=str(_sv_dir)), name="street_view_images")
         break
-
-
-class ZoneConnectionManager:
-    def __init__(self) -> None:
-        self.rooms: dict[str, list[WebSocket]] = {}
-
-    async def connect(self, zone_id: str, ws: WebSocket) -> None:
-        await ws.accept()
-        self.rooms.setdefault(zone_id, []).append(ws)
-
-    def disconnect(self, zone_id: str, ws: WebSocket) -> None:
-        if zone_id in self.rooms and ws in self.rooms[zone_id]:
-            self.rooms[zone_id].remove(ws)
-
-
-ws_manager = ZoneConnectionManager()
 
 
 @app.get("/health")

@@ -49,7 +49,13 @@ export function saveParkedPin(pin: SavedSpotPin): void {
 export function loadParkedPin(): SavedSpotPin | null {
   try {
     const raw = localStorage.getItem(PIN_KEY);
-    return raw ? (JSON.parse(raw) as SavedSpotPin) : null;
+    if (!raw) return null;
+    const pin = JSON.parse(raw) as SavedSpotPin;
+    if (!pin.expires_at_ms || pin.expires_at_ms <= Date.now()) {
+      localStorage.removeItem(PIN_KEY);
+      return null;
+    }
+    return pin;
   } catch {
     return null;
   }

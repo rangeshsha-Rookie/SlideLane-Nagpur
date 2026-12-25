@@ -9,6 +9,7 @@ from app.config import settings
 from app.db.repository import persist_complaint
 from app.db.store import store
 from app.services.trust_engine import evaluate_circuit_breaker, hash_session_token
+from app.ws import ws_manager
 
 router = APIRouter(prefix="/api/v1", tags=["complaints"])
 
@@ -60,6 +61,17 @@ async def create_complaint(payload: ComplaintIn, request: Request):
             note=payload.note or "",
             blocked_until=blocked_until,
         )
+
+    zone_id = str(loc.get("zone") or "ZONE-SIT")
+    await ws_manager.broadcast(
+        zone_id,
+        {
+            "event": "complaint_updated",
+            "parking_id": payload.parking_id,
+            "zone_id": zone_id,
+            "quarantined": blocked_until is not None,
+        },
+    )
 
     return {
         "complaint_id": comp["id"],
@@ -146,6 +158,18 @@ async def update_complaint(
             action=f"COMPLAINT_{payload.status}",
             actor=claims.get("sub") or "system",
         )
+    loc = store.locations.get(target["parking_id"])
+    zone_id = str((loc or {}).get("zone") or "ZONE-SIT")
+    await ws_manager.broadcast(
+        zone_id,
+        {
+            "event": "complaint_updated",
+            "parking_id": target["parking_id"],
+            "zone_id": zone_id,
+            "quarantine_cleared": payload.clear_quarantine,
+        },
+    )
+
     return {
         "complaint_id": complaint_id,
         "status": target["status"],

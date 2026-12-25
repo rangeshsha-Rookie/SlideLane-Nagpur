@@ -1,3 +1,4 @@
+import csv
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -7,6 +8,7 @@ _REPO_ROOT = str(Path(__file__).resolve().parents[3])
 if _REPO_ROOT not in sys.path:
     sys.path.insert(0, _REPO_ROOT)
 
+from data.ingest_field_survey import ingest_field_survey_csv
 from data.seed_loader import load_parking_locations, load_tariffs, load_zones
 
 
@@ -28,6 +30,18 @@ class InMemoryStore:
     def reset(self, demo_mode: bool = True) -> None:
         locs = load_parking_locations(demo_mode=demo_mode)
         self.locations = {loc["parking_id"]: loc for loc in locs}
+        sv_csv = Path(_REPO_ROOT) / "data" / "seeds_v2" / "StreetView_2025_2026_Updates.csv"
+        if sv_csv.exists():
+            with sv_csv.open(encoding="utf-8-sig") as f:
+                for row in csv.DictReader(f):
+                    loc = self.locations.get((row.get("parking_id") or "").strip())
+                    if loc:
+                        loc["local_streetview_front"] = row["local_streetview_front"]
+                        loc["local_streetview_side"] = row["local_streetview_side"]
+                        loc["streetview_date"] = row["streetview_date"]
+        promo_csv = Path(_REPO_ROOT) / "data" / "seeds_v2" / "Field_Survey_2026_Promotions.csv"
+        if promo_csv.exists():
+            ingest_field_survey_csv(promo_csv, self.locations)
         self.zones = load_zones()
         self.tariffs = load_tariffs()
         self.occupancy_reports = []

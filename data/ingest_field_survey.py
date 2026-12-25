@@ -65,6 +65,14 @@ def ingest_field_survey_rows(
         if landmark:
             loc["nearby_pois"] = landmark
 
+        front_img = (row.get("local_streetview_front") or "").strip()
+        if front_img:
+            loc["local_streetview_front"] = front_img
+
+        side_img = (row.get("local_streetview_side") or "").strip()
+        if side_img:
+            loc["local_streetview_side"] = side_img
+
         loc["verification_status"] = "Field_Verified"
         loc["data_classification"] = "Verified Actual Data"
         updated += 1

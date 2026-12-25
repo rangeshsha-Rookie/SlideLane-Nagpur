@@ -13,6 +13,7 @@ from app.services.trust_engine import (
     hash_session_token,
     is_duplicate_submission,
 )
+from app.ws import ws_manager
 
 router = APIRouter(prefix="/api/v1", tags=["occupancy"])
 
@@ -67,6 +68,9 @@ async def submit_occupancy_report(payload: OccupancyReportIn, request: Request):
     if est.occupancy_pct is not None:
         loc["availability_score"] = round(max(0.0, 1.0 - (est.occupancy_pct / 100.0)), 3)
 
+    if payload.reporter_role in ("shopkeeper", "paid_attendant") and payload.reported_pct <= 60.0:
+        loc["temporarily_blocked_until"] = None
+
     if getattr(request.app.state, "db_enabled", False):
         await persist_occupancy_report(
             parking_id=payload.parking_id,
@@ -77,6 +81,18 @@ async def submit_occupancy_report(payload: OccupancyReportIn, request: Request):
             state=est.state,
             demo_mode=settings.DEMO_MODE,
         )
+
+    zone_id = str(loc.get("zone") or "ZONE-SIT")
+    await ws_manager.broadcast(
+        zone_id,
+        {
+            "event": "occupancy_updated",
+            "parking_id": payload.parking_id,
+            "zone_id": zone_id,
+            "state": est.state,
+            "occupancy_pct": est.occupancy_pct,
+        },
+    )
 
     return {
         "parking_id": payload.parking_id,
@@ -136,6 +152,17 @@ async def submit_driver_event(payload: DriverEventIn, request: Request):
             pass_issued_inr=payload.pass_issued_inr,
             demo_mode=settings.DEMO_MODE,
         )
+
+    zone_id = str(loc.get("zone") or "ZONE-SIT")
+    await ws_manager.broadcast(
+        zone_id,
+        {
+            "event": "occupancy_updated",
+            "parking_id": payload.parking_id,
+            "zone_id": zone_id,
+            "event_type": payload.event_type,
+        },
+    )
 
     return {
         "status": "recorded",
