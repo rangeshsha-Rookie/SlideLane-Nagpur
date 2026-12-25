@@ -7,6 +7,7 @@ from fastapi.staticfiles import StaticFiles
 
 from app.api.v1.analytics import router as analytics_router
 from app.api.v1.auth import router as auth_router
+from app.api.v1.cds import router as cds_router
 from app.api.v1.complaints import router as complaints_router
 from app.api.v1.feedback import router as feedback_router
 from app.api.v1.occupancy import router as occupancy_router
@@ -104,6 +105,7 @@ app.include_router(occupancy_router)
 app.include_router(complaints_router)
 app.include_router(feedback_router)
 app.include_router(analytics_router)
+app.include_router(cds_router)
 
 
 @app.websocket("/ws/occupancy/{zone_id}")

@@ -55,13 +55,12 @@ def test_shopkeeper_one_tap_overrides_previous_full_and_clears_block():
 def test_websocket_broadcasts_on_occupancy_report():
     store.reset(demo_mode=True)
     client = TestClient(app)
-    pid = next(iter(store.locations.keys()))
-    zone_id = str(store.locations[pid].get("zone") or "ZONE-SIT")
+    pid = "SL-CAND-004"  # zone is "Sitabuldi", frontend connects to "ZONE-SIT"
 
-    with client.websocket_connect(f"/ws/occupancy/{zone_id}") as ws:
+    with client.websocket_connect("/ws/occupancy/ZONE-SIT") as ws:
         hello = ws.receive_json()
         assert hello["event"] == "connected"
-        assert hello["zone_id"] == zone_id
+        assert hello["zone_id"] == "ZONE-SIT"
 
         r = client.post(
             "/api/v1/occupancy/report",
@@ -114,3 +113,19 @@ def test_spot_still_occupied_and_gate_block_alert_and_checkout():
     assert r_gate.status_code == 200
     assert r_gate.json()["overstay_timer_frozen"] is True
     assert r_gate.json()["grace_minutes"] == 5
+
+
+def test_omf_cds_endpoints_and_metro_nodes():
+    store.reset(demo_mode=True)
+    client = TestClient(app)
+
+    r_curbs = client.get("/api/v1/cds/curbs?limit=100")
+    assert r_curbs.status_code == 200
+    data = r_curbs.json()
+    assert data["cds_version"] == "1.0-nagpur"
+    assert any(c["curb_zone_id"] == "SL-METRO-05" for c in data["curbs"])
+    assert any(c["curb_zone_id"] == "SL-METRO-06" for c in data["curbs"])
+
+    r_metrics = client.get("/api/v1/cds/metrics")
+    assert r_metrics.status_code == 200
+    assert len(r_metrics.json()["zones"]) >= 3

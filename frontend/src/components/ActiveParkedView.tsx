@@ -126,10 +126,38 @@ export default function ActiveParkedView({
         )}
       </div>
 
-      {/* Official NMC Rate Shield */}
+      {/* Official NMC Rate Shield + 1-Tap Geo-Stamped Proof */}
       <div className="rate-shield-box">
-        <div style={{ display: "flex", alignItems: "center", gap: 6, fontWeight: 800, fontSize: 13 }}>
-          <ShieldCheck size={16} /> {t.rateShieldTitle}
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6, fontWeight: 800, fontSize: 13 }}>
+          <span style={{ display: "flex", alignItems: "center", gap: 6 }}>
+            <ShieldCheck size={16} /> {t.rateShieldTitle}
+          </span>
+          <button
+            type="button"
+            className="btn sm"
+            style={{ padding: "2px 8px", minHeight: 24, fontSize: 11 }}
+            onClick={() => {
+              const proof = {
+                app: "SideLane Nagpur",
+                parking_id: pin.parking_id,
+                parking_name: pin.parking_name,
+                vehicle: pin.vehicle,
+                coords: { lat: pin.lat, lon: pin.lon },
+                checked_in_ist: new Date(pin.parked_at_ms).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" }),
+                nmc_rate_shield: t.rateShieldBody,
+                legal_notice: "Self-Park License (No Key Handover) • IT Act Sec 79 Intermediary • ICA Sec 148/151",
+              };
+              const blob = new Blob([JSON.stringify(proof, null, 2)], { type: "application/json" });
+              const url = URL.createObjectURL(blob);
+              const a = document.createElement("a");
+              a.href = url;
+              a.download = `sidelane-proof-${pin.parking_id.toLowerCase()}.json`;
+              a.click();
+              URL.revokeObjectURL(url);
+            }}
+          >
+            Export Proof
+          </button>
         </div>
         <div style={{ fontSize: 12, fontWeight: 700 }}>{t.rateShieldBody}</div>
       </div>
