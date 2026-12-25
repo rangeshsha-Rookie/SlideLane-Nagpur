@@ -321,6 +321,8 @@ export default function DriverMapPage({ t }: Props) {
 
   const loadBaysRef = useRef(loadBays);
   loadBaysRef.current = loadBays;
+  const maxWalkMRef = useRef(maxWalkM);
+  maxWalkMRef.current = maxWalkM;
 
   useEffect(() => {
     loadBays(maxWalkM, true);
@@ -355,9 +357,9 @@ export default function DriverMapPage({ t }: Props) {
           setToastMsg(`🚨 Gate-Block Alert (${msg.bay_code || msg.parking_id}): Please move vehicle within ${msg.grace_minutes || 5} min`);
         }
         baysCacheRef.current = {};
-        loadBaysRef.current(maxWalkM, false);
+        loadBaysRef.current(maxWalkMRef.current, false);
       },
-      () => loadBaysRef.current(maxWalkM, false)
+      () => loadBaysRef.current(maxWalkMRef.current, false)
     );
     return stopStream;
   }, [hub]);
@@ -1803,7 +1805,7 @@ export default function DriverMapPage({ t }: Props) {
 
       {detailBay && (
         <LaneDetailModal
-          bay={detailBay}
+          bay={bays.find((b) => b.parking_id === detailBay.parking_id) || detailBay}
           vehicle={vehicle}
           t={t}
           onClose={() => setDetailBay(null)}

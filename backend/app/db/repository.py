@@ -556,7 +556,9 @@ async def hydrate_store_from_db(store: Any) -> int:
                     "data_classification": r["data_classification"],
                 }
             else:
-                store.locations[pid]["verification_status"] = r["verification_status"]
+                # Preserve freshly promoted Field_Verified status from 2026 survey seeds
+                if store.locations[pid].get("verification_status") != "Field_Verified":
+                    store.locations[pid]["verification_status"] = r["verification_status"]
                 store.locations[pid]["temporarily_blocked_until"] = r["temporarily_blocked_until"]
 
         comp_rows = await conn.fetch(

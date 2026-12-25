@@ -1,5 +1,5 @@
-const CACHE_NAME = "sidelane-nagpur-metro-v1";
-const PRECACHE_URLS = ["/", "/index.html", "/logo.jpg", "/nagpur_boundary.geojson"];
+const CACHE_NAME = "sidelane-nagpur-metro-v2";
+const PRECACHE_URLS = ["/", "/index.html", "/logo.jpg", "/data/nagpur_study_boundary.geojson"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -42,9 +42,10 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Cache-first for street-view photos & map tiles
+  // Cache-first for street-view photos (local & Supabase CDN) & map tiles
   if (
     url.pathname.startsWith("/street_view_images/") ||
+    url.pathname.includes("/street-view-images/") ||
     url.hostname.includes("tile.openstreetmap.org")
   ) {
     event.respondWith(

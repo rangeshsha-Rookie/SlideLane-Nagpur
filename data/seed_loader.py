@@ -285,13 +285,13 @@ def load_parking_locations(demo_mode: bool = True) -> list[dict[str, Any]]:
         if mpid in seen_ids:
             continue
         seen_ids.add(mpid)
-        curb_mode, operating_rules = assign_curb_profile(len(locations), "Owner_Authorized_Micro_Lot", 10.0, ["2W", "4W"], "PARKING")
+        curb_mode, operating_rules = assign_curb_profile(len(locations), "Off_Street_Surface", 10.0, ["2W", "4W"], "PARKING")
         locations.append(
             {
                 "parking_id": mpid,
                 "parking_name": mname,
                 "zone": mzone,
-                "parking_type": "Owner_Authorized_Micro_Lot",
+                "parking_type": "Off_Street_Surface",
                 "verification_status": "Field_Verified",
                 "legal_status": "NMC_Authorized",
                 "allowed_vehicle_types": ["2W", "4W"],
