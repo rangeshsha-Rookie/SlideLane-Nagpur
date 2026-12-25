@@ -33,6 +33,7 @@ import {
   fetchNearbyParking,
   postComplaint,
   postDriverEvent,
+  postNavIntent,
   postSpotStillOccupied,
   type ParkingCandidate,
 } from "../lib/api";
@@ -1422,6 +1423,7 @@ export default function DriverMapPage({ t }: Props) {
                         const navInfo = { parking_id: focusedBay.parking_id, parking_name: focusedBay.parking_name };
                         setPendingNavBay(navInfo);
                         try { localStorage.setItem("sidelane_pending_nav_bay", JSON.stringify(navInfo)); } catch {}
+                        postNavIntent({ parking_id: focusedBay.parking_id, session_token: getOrCreateSessionToken() }).catch(() => {});
                       }}
                     >
                       <Navigation size={14} /> {t.navigateEntrance}

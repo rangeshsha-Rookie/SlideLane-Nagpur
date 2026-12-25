@@ -129,3 +129,18 @@ def test_omf_cds_endpoints_and_metro_nodes():
     r_metrics = client.get("/api/v1/cds/metrics")
     assert r_metrics.status_code == 200
     assert len(r_metrics.json()["zones"]) >= 3
+
+
+def test_zero_driver_report_passive_nav_intent():
+    store.reset(demo_mode=True)
+    client = TestClient(app)
+    pid = next(iter(store.locations.keys()))
+
+    r = client.post(
+        "/api/v1/occupancy/nav-intent",
+        json={"parking_id": pid, "session_token": "drv-silent-1"},
+    )
+    assert r.status_code == 200
+    body = r.json()
+    assert body["driver_reporting_required"] is False
+    assert body["expected_stay_ttl_min"] == 45
