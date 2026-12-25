@@ -14,6 +14,8 @@ export interface SavedSpotPin {
   expires_at_ms: number;
   duration_min?: number;
   curb_mode?: string;
+  extended_once?: boolean;
+  gate_frozen?: boolean;
 }
 
 export function getOrCreateSessionToken(): string {

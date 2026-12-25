@@ -33,6 +33,7 @@ import {
   fetchNearbyParking,
   postComplaint,
   postDriverEvent,
+  postSpotStillOccupied,
   type ParkingCandidate,
 } from "../lib/api";
 import {
@@ -325,12 +326,34 @@ export default function DriverMapPage({ t }: Props) {
     loadBays(maxWalkM, true);
   }, [destKey, vehicle, maxWalkM, searchMode, isUserInNagpur, timePreset, quickMode]);
 
+  const playChime = () => {
+    try {
+      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      const ctx = new AudioCtx();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(880, ctx.currentTime);
+      gain.gain.setValueAtTime(0.12, ctx.currentTime);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.35);
+    } catch {
+      // ignore audio context block
+    }
+  };
+
   useEffect(() => {
     const stopStream = connectZoneOccupancyStream(
       hub,
       (payload) => {
-        const evt = (payload as { event?: string } | null)?.event;
-        if (evt === "connected" || evt === "ack") return;
+        const msg = payload as { event?: string; parking_id?: string; bay_code?: string; grace_minutes?: number } | null;
+        if (!msg?.event || msg.event === "connected" || msg.event === "ack") return;
+        if (msg.event === "gate_block_alert") {
+          playChime();
+          setToastMsg(`🚨 Gate-Block Alert (${msg.bay_code || msg.parking_id}): Please move vehicle within ${msg.grace_minutes || 5} min`);
+        }
         baysCacheRef.current = {};
         loadBaysRef.current(maxWalkM, false);
       },
@@ -823,18 +846,47 @@ export default function DriverMapPage({ t }: Props) {
 
   const handleReroute = async (bay: ParkingCandidate) => {
     try {
+      await postSpotStillOccupied({
+        parking_id: bay.parking_id,
+        session_token: getOrCreateSessionToken(),
+      });
       await postComplaint({
         parking_id: bay.parking_id,
         category: "Blocked_Encroached",
         reporter_role: "driver",
         session_token: getOrCreateSessionToken(),
-        note: "Reported Full/Blocked from Driver Reroute",
+        note: "Reported Spot Still Occupied / Blocked from Driver Reroute",
       });
     } catch {
       // offline safe
     }
     setBays((prev) => prev.filter((x) => x.parking_id !== bay.parking_id));
     setToastMsg(t.reroutedToast.replace("{name}", bay.parking_name));
+  };
+
+  const handleExtendOnce = () => {
+    if (!pin || pin.extended_once) return;
+    const nextMin = Math.min(240, (pin.duration_min || 120) + 30);
+    const updated: SavedSpotPin = {
+      ...pin,
+      duration_min: nextMin,
+      expires_at_ms: pin.expires_at_ms + 30 * 60 * 1000,
+      extended_once: true,
+    };
+    saveParkedPin(updated);
+    setPin(updated);
+    setToastMsg("Extended stay by +30m (one-time Express Extend)");
+  };
+
+  const handleGateFreeze = () => {
+    if (!pin) return;
+    const updated: SavedSpotPin = {
+      ...pin,
+      gate_frozen: true,
+      expires_at_ms: pin.expires_at_ms + 5 * 60 * 1000,
+    };
+    saveParkedPin(updated);
+    setPin(updated);
   };
 
   // Drag-to-snap mechanics for the mobile bottom sheet header
@@ -1202,6 +1254,8 @@ export default function DriverMapPage({ t }: Props) {
               t={t}
               onLeaveSpot={handleLeaveSpot}
               onReroute={handleReroute}
+              onExtendOnce={handleExtendOnce}
+              onGateFreeze={handleGateFreeze}
             />
           )}
 

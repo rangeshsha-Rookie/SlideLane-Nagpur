@@ -79,3 +79,38 @@ def test_websocket_broadcasts_on_occupancy_report():
         assert evt["parking_id"] == pid
         assert evt["state"] == "FILLING"
         assert evt["occupancy_pct"] == 70.0
+
+
+def test_spot_still_occupied_and_gate_block_alert_and_checkout():
+    store.reset(demo_mode=True)
+    client = TestClient(app)
+    pid = next(iter(store.locations.keys()))
+
+    # Check in then check out should expire the check-in signal
+    r_in = client.post(
+        "/api/v1/occupancy/events",
+        json={"parking_id": pid, "event_type": "CHECK_IN", "vehicle_type": "2W", "session_token": "drv-step2-1"},
+    )
+    assert r_in.status_code == 200
+    r_out = client.post(
+        "/api/v1/occupancy/events",
+        json={"parking_id": pid, "event_type": "CHECK_OUT", "vehicle_type": "2W", "session_token": "drv-step2-1"},
+    )
+    assert r_out.status_code == 200
+
+    # Spot still occupied locks FULL
+    r_occ = client.post(
+        "/api/v1/occupancy/spot-still-occupied",
+        json={"parking_id": pid, "session_token": "drv-step2-2"},
+    )
+    assert r_occ.status_code == 200
+    assert r_occ.json()["state"] == "FULL"
+
+    # Gate-block alert sends 5-min grace & freezes timer
+    r_gate = client.post(
+        "/api/v1/occupancy/gate-block-alert",
+        json={"parking_id": pid, "bay_code": "#SIT-04"},
+    )
+    assert r_gate.status_code == 200
+    assert r_gate.json()["overstay_timer_frozen"] is True
+    assert r_gate.json()["grace_minutes"] == 5
