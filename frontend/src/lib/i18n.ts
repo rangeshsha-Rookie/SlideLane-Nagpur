@@ -21,6 +21,7 @@ export interface TranslationSet {
   activeCheckIn: string;
   rateShieldTitle: string;
   rateShieldBody: string;
+  freeLaneShield: string;
   walkBackCompass: string;
   reportIssueTitle: string;
   searchTimeQuestion: string;
@@ -227,6 +228,7 @@ export const TRANSLATIONS: Record<Lang, TranslationSet> = {
     activeCheckIn: "Active Check-In",
     rateShieldTitle: "OFFICIAL NMC RATE SHIELD",
     rateShieldBody: "₹5 (2 hrs) • ₹10 Daily Cap • ₹100/mo Pass — NO EXTRA FEE",
+    freeLaneShield: "₹0 NMC FREE LANE — DO NOT PAY CASH TO ANYONE",
     walkBackCompass: "Walk Back to My Vehicle",
     reportIssueTitle: "Report an Issue",
     searchTimeQuestion: "How long did you search?",
@@ -425,6 +427,7 @@ export const TRANSLATIONS: Record<Lang, TranslationSet> = {
     activeCheckIn: "सक्रिय चेक-इन",
     rateShieldTitle: "अधिकृत NMC दर संरक्षण",
     rateShieldBody: "₹5 (2 तास) • ₹10 दैनिक मर्यादा • ₹100/मासिक पास — अतिरिक्त शुल्क नाही",
+    freeLaneShield: "₹0 NMC मोफत लेन — कोणालाही रोख पैसे देऊ नका",
     walkBackCompass: "वाहनाकडे परत जा",
     reportIssueTitle: "तक्रार नोंदवा",
     searchTimeQuestion: "पार्किंग शोधायला किती वेळ लागला?",
@@ -623,6 +626,7 @@ export const TRANSLATIONS: Record<Lang, TranslationSet> = {
     activeCheckIn: "सक्रिय चेक-इन",
     rateShieldTitle: "अधिकृत NMC दर सुरक्षा",
     rateShieldBody: "₹5 (2 घंटे) • ₹10 दैनिक सीमा • ₹100/माह पास — कोई अतिरिक्त शुल्क नहीं",
+    freeLaneShield: "₹0 NMC मुफ़्त लेन — किसी को भी नकद पैसे न दें",
     walkBackCompass: "वाहन तक वापस जाएं",
     reportIssueTitle: "समस्या रिपोर्ट करें",
     searchTimeQuestion: "पार्किंग खोजने में कितना समय लगा?",

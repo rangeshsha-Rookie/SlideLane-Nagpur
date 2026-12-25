@@ -1315,6 +1315,22 @@ export default function DriverMapPage({ t }: Props) {
                     {t.swipeUpDetailsHint}
                   </button>
 
+                  {focusedBay.parking_type === "On_Street_Side_Lane" && (
+                    <div
+                      style={{
+                        background: "#ECFDF5",
+                        border: "1.5px solid #10B981",
+                        color: "#065F46",
+                        borderRadius: 8,
+                        padding: "5px 9px",
+                        fontSize: 11.5,
+                        fontWeight: 800,
+                      }}
+                    >
+                      🛡️ {t.freeLaneShield}
+                    </div>
+                  )}
+
                   <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, padding: "4px 8px", background: "var(--surface-subtle)", borderRadius: 8 }}>
                     <span className="muted" style={{ fontSize: 11.5, fontWeight: 600 }}>Stay Duration:</span>
                     <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
