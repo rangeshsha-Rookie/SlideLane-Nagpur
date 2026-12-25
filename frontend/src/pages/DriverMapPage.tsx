@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import L from "leaflet";
+import "leaflet-rotate";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -32,6 +33,8 @@ import {
   fetchNearbyParking,
   postComplaint,
   postDriverEvent,
+  postNavIntent,
+  postSpotStillOccupied,
   type ParkingCandidate,
 } from "../lib/api";
 import {
@@ -129,7 +132,8 @@ const FALLBACK_BOUNDARY_COORDS: Array<[number, number]> = [
 ];
 
 function isInsideNagpur(lat: number, lon: number): boolean {
-  return lat >= 21.05 && lat <= 21.25 && lon >= 78.95 && lon <= 79.2;
+  // Covers Sitabuldi, Dharampeth, Sadar, and south Metro corridor up to Khapri/MIHAN
+  return lat >= 20.88 && lat <= 21.25 && lon >= 78.95 && lon <= 79.2;
 }
 
 function approxKmBetween(lat1: number, lon1: number, lat2: number, lon2: number): number {
@@ -178,7 +182,19 @@ export default function DriverMapPage({ t }: Props) {
   const [layersOpen, setLayersOpen] = useState<boolean>(false);
   const [showBoundary, setShowBoundary] = useState<boolean>(true);
   const [showLandmarks, setShowLandmarks] = useState<boolean>(true);
-  const [userLoc, setUserLoc] = useState<{ lat: number; lon: number; accuracy: number } | null>(null);
+  const [userLoc, setUserLoc] = useState<{ lat: number; lon: number; accuracy: number; heading?: number | null } | null>(null);
+  const [deviceHeading, setDeviceHeading] = useState<number | null>(null);
+  const [mapBearing, setMapBearing] = useState<number>(0);
+  const [rotateUnlocked, setRotateUnlocked] = useState<boolean>(false);
+  const [customParkMin, setCustomParkMin] = useState<number>(120);
+  const [pendingNavBay, setPendingNavBay] = useState<{ parking_id: string; parking_name: string } | null>(() => {
+    try {
+      const raw = localStorage.getItem("sidelane_pending_nav_bay");
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  });
   const [searchMode, setSearchMode] = useState<"hub" | "gps">("hub");
 
   const destMeta = useMemo(() => getDestinationMeta(destKey, t, false), [destKey, t]);
@@ -304,15 +320,47 @@ export default function DriverMapPage({ t }: Props) {
     }
   };
 
+  const loadBaysRef = useRef(loadBays);
+  loadBaysRef.current = loadBays;
+  const maxWalkMRef = useRef(maxWalkM);
+  maxWalkMRef.current = maxWalkM;
+
   useEffect(() => {
     loadBays(maxWalkM, true);
   }, [destKey, vehicle, maxWalkM, searchMode, isUserInNagpur, timePreset, quickMode]);
 
+  const playChime = () => {
+    try {
+      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      const ctx = new AudioCtx();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(880, ctx.currentTime);
+      gain.gain.setValueAtTime(0.12, ctx.currentTime);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.35);
+    } catch {
+      // ignore audio context block
+    }
+  };
+
   useEffect(() => {
     const stopStream = connectZoneOccupancyStream(
       hub,
-      () => loadBays(maxWalkM, false),
-      () => loadBays(maxWalkM, false)
+      (payload) => {
+        const msg = payload as { event?: string; parking_id?: string; bay_code?: string; grace_minutes?: number } | null;
+        if (!msg?.event || msg.event === "connected" || msg.event === "ack") return;
+        if (msg.event === "gate_block_alert") {
+          playChime();
+          setToastMsg(`🚨 Gate-Block Alert (${msg.bay_code || msg.parking_id}): Please move vehicle within ${msg.grace_minutes || 5} min`);
+        }
+        baysCacheRef.current = {};
+        loadBaysRef.current(maxWalkMRef.current, false);
+      },
+      () => loadBaysRef.current(maxWalkMRef.current, false)
     );
     return stopStream;
   }, [hub]);
@@ -370,20 +418,30 @@ export default function DriverMapPage({ t }: Props) {
 
   // Move tapped/selected pin card first in browse list
   const orderedBays = useMemo(() => {
-    if (!selectedId) return visibleBays;
-    const selected = visibleBays.find((b) => b.parking_id === selectedId);
-    if (!selected) return visibleBays;
-    return [selected, ...visibleBays.filter((b) => b.parking_id !== selectedId)];
-  }, [visibleBays, selectedId]);
+    const base = pin ? visibleBays.filter((b) => b.parking_id !== pin.parking_id) : visibleBays;
+    if (!selectedId) return base;
+    const selected = base.find((b) => b.parking_id === selectedId);
+    if (!selected) return base;
+    return [selected, ...base.filter((b) => b.parking_id !== selectedId)];
+  }, [visibleBays, selectedId, pin]);
 
   const displayedBays = orderedBays;
 
   useEffect(() => {
     if (!mapRef.current) {
-      const map = L.map("driver-leaflet-map", { zoomControl: true }).setView(
+      const map = L.map("driver-leaflet-map", {
+        zoomControl: true,
+        rotate: true,
+        touchRotate: false,
+        rotateControl: false,
+      } as L.MapOptions & { rotate?: boolean; touchRotate?: boolean; rotateControl?: boolean }).setView(
         [destMeta.lat, destMeta.lon],
         16
       );
+      map.on("rotate", () => {
+        const m = map as L.Map & { getBearing?: () => number };
+        if (m.getBearing) setMapBearing(m.getBearing());
+      });
       mapRef.current = map;
       tileLayerRef.current = L.tileLayer(
         "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
@@ -572,21 +630,41 @@ export default function DriverMapPage({ t }: Props) {
     });
   }, [showLandmarks]);
 
-  // Live GPS tracking (persistent marker separated from parking pins)
+  // Live GPS tracking (persistent blue marker + accuracy halo + heading cone)
   useEffect(() => {
     if (!navigator.geolocation) return;
     const watchId = navigator.geolocation.watchPosition(
       (pos) => {
-        setUserLoc({
-          lat: pos.coords.latitude,
-          lon: pos.coords.longitude,
-          accuracy: pos.coords.accuracy,
+        setUserLoc((prev) => {
+          // Prefer more accurate fixes; avoid jumping to a much coarser cell-tower fix
+          if (prev && pos.coords.accuracy > prev.accuracy * 2.5 && pos.coords.accuracy > 120) {
+            return prev;
+          }
+          return {
+            lat: pos.coords.latitude,
+            lon: pos.coords.longitude,
+            accuracy: pos.coords.accuracy,
+            heading: pos.coords.heading,
+          };
         });
       },
       () => {},
-      { enableHighAccuracy: true, maximumAge: 10000, timeout: 5000 }
+      { enableHighAccuracy: true, maximumAge: 10000, timeout: 8000 }
     );
     return () => navigator.geolocation.clearWatch(watchId);
+  }, []);
+
+  useEffect(() => {
+    const onOrientation = (e: DeviceOrientationEvent) => {
+      const webkitHeading = (e as DeviceOrientationEvent & { webkitCompassHeading?: number }).webkitCompassHeading;
+      if (typeof webkitHeading === "number" && !Number.isNaN(webkitHeading)) {
+        setDeviceHeading(webkitHeading);
+      } else if (typeof e.alpha === "number" && !Number.isNaN(e.alpha)) {
+        setDeviceHeading((360 - e.alpha) % 360);
+      }
+    };
+    window.addEventListener("deviceorientation", onOrientation, true);
+    return () => window.removeEventListener("deviceorientation", onOrientation, true);
   }, []);
 
   useEffect(() => {
@@ -600,6 +678,25 @@ export default function DriverMapPage({ t }: Props) {
       fillColor: "#3B82F6",
       fillOpacity: 0.14,
     }).addTo(userLocLayerRef.current);
+
+    const activeHeading =
+      typeof userLoc.heading === "number" && !Number.isNaN(userLoc.heading)
+        ? userLoc.heading
+        : deviceHeading;
+    if (activeHeading !== null) {
+      const coneIcon = L.divIcon({
+        className: "",
+        iconSize: [64, 64],
+        iconAnchor: [32, 32],
+        html: `<div style="width:64px;height:64px;transform:rotate(${Math.round(activeHeading)}deg);pointer-events:none;display:flex;align-items:flex-start;justify-content:center;">
+          <div style="width:0;height:0;border-left:16px solid transparent;border-right:16px solid transparent;border-top:28px solid rgba(37,99,235,0.28);margin-top:4px;"></div>
+        </div>`,
+      });
+      L.marker([userLoc.lat, userLoc.lon], { icon: coneIcon, interactive: false }).addTo(
+        userLocLayerRef.current
+      );
+    }
+
     L.circleMarker([userLoc.lat, userLoc.lon], {
       radius: 8,
       fillColor: "#2563EB",
@@ -609,7 +706,7 @@ export default function DriverMapPage({ t }: Props) {
     })
       .bindPopup(t.gpsLivePopup)
       .addTo(userLocLayerRef.current);
-  }, [userLoc, t.gpsLivePopup]);
+  }, [userLoc, deviceHeading, t.gpsLivePopup]);
 
   const handleRecenter = () => {
     const centerOnHubWithNotice = (lat: number, lon: number) => {
@@ -626,9 +723,39 @@ export default function DriverMapPage({ t }: Props) {
       }
     };
 
+    const centerOnNagpurGps = (lat: number, lon: number) => {
+      setSearchMode("gps");
+      mapRef.current?.setView([lat, lon], 16);
+      setToastMsg("Centered on your live Nagpur GPS");
+    };
+
+    const fallbackToHub = (err?: GeolocationPositionError) => {
+      setSearchMode("hub");
+      mapRef.current?.setView([HUB_COORDS[hub].lat, HUB_COORDS[hub].lon], 16);
+      const reason =
+        err?.code === 1
+          ? "Browser location permission denied"
+          : err?.code === 2
+          ? "OS/Windows Location service is OFF or unavailable"
+          : err?.code === 3
+          ? "GPS signal timed out"
+          : "Live GPS unavailable";
+      setToastMsg(`${reason} — centered on ${getHubLabel(hub, t, true)}`);
+    };
+
+    const handlePos = (pos: GeolocationPosition) => {
+      const { latitude, longitude, accuracy } = pos.coords;
+      setUserLoc({ lat: latitude, lon: longitude, accuracy });
+      if (isInsideNagpur(latitude, longitude)) {
+        centerOnNagpurGps(latitude, longitude);
+      } else {
+        centerOnHubWithNotice(latitude, longitude);
+      }
+    };
+
     if (userLoc) {
       if (isInsideNagpur(userLoc.lat, userLoc.lon)) {
-        mapRef.current?.setView([userLoc.lat, userLoc.lon], 16);
+        centerOnNagpurGps(userLoc.lat, userLoc.lon);
       } else {
         centerOnHubWithNotice(userLoc.lat, userLoc.lon);
       }
@@ -636,26 +763,27 @@ export default function DriverMapPage({ t }: Props) {
     }
     if (navigator.geolocation) {
       navigator.geolocation.getCurrentPosition(
-        (pos) => {
-          const { latitude, longitude, accuracy } = pos.coords;
-          setUserLoc({ lat: latitude, lon: longitude, accuracy });
-          if (isInsideNagpur(latitude, longitude)) {
-            mapRef.current?.setView([latitude, longitude], 16);
-          } else {
-            centerOnHubWithNotice(latitude, longitude);
+        handlePos,
+        (err) => {
+          if (err.code === 1) {
+            fallbackToHub(err);
+            return;
           }
+          // Retry with network/Wi-Fi accuracy on laptops without GPS hardware
+          navigator.geolocation.getCurrentPosition(
+            handlePos,
+            (err2) => fallbackToHub(err2),
+            { enableHighAccuracy: false, timeout: 8000, maximumAge: 60000 }
+          );
         },
-        () => {
-          mapRef.current?.setView([HUB_COORDS[hub].lat, HUB_COORDS[hub].lon], 16);
-        },
-        { timeout: 3500 }
+        { enableHighAccuracy: true, timeout: 4000, maximumAge: 10000 }
       );
     } else {
-      mapRef.current?.setView([HUB_COORDS[hub].lat, HUB_COORDS[hub].lon], 16);
+      fallbackToHub();
     }
   };
 
-  const handleParkHere = async (bay: ParkingCandidate) => {
+  const handleParkHere = async (bay: ParkingCandidate, overrideMinutes?: number) => {
     const token = getOrCreateSessionToken();
     try {
       await postDriverEvent({
@@ -667,12 +795,16 @@ export default function DriverMapPage({ t }: Props) {
     } catch {
       // keep local pin
     }
+    try {
+      localStorage.removeItem("sidelane_pending_nav_bay");
+    } catch {}
+    setPendingNavBay(null);
     const now = Date.now();
     const isExpress =
       quickMode === "EXPRESS" ||
-      bay.active_curb_mode === "EXPRESS_15M" ||
-      bay.curb_use_mode === "EXPRESS_15M";
-    const durationMin = isExpress ? 15 : 120;
+      bay.active_curb_mode === "EXPRESS_15M";
+    const defaultMin = isExpress ? 15 : 120;
+    const durationMin = Math.max(15, Math.min(240, overrideMinutes ?? defaultMin));
     const durationMs = durationMin * 60 * 1000;
     const newPin: SavedSpotPin = {
       parking_id: bay.parking_id,
@@ -717,18 +849,47 @@ export default function DriverMapPage({ t }: Props) {
 
   const handleReroute = async (bay: ParkingCandidate) => {
     try {
+      await postSpotStillOccupied({
+        parking_id: bay.parking_id,
+        session_token: getOrCreateSessionToken(),
+      });
       await postComplaint({
         parking_id: bay.parking_id,
         category: "Blocked_Encroached",
         reporter_role: "driver",
         session_token: getOrCreateSessionToken(),
-        note: "Reported Full/Blocked from Driver Reroute",
+        note: "Reported Spot Still Occupied / Blocked from Driver Reroute",
       });
     } catch {
       // offline safe
     }
     setBays((prev) => prev.filter((x) => x.parking_id !== bay.parking_id));
     setToastMsg(t.reroutedToast.replace("{name}", bay.parking_name));
+  };
+
+  const handleExtendOnce = () => {
+    if (!pin || pin.extended_once) return;
+    const nextMin = Math.min(240, (pin.duration_min || 120) + 30);
+    const updated: SavedSpotPin = {
+      ...pin,
+      duration_min: nextMin,
+      expires_at_ms: pin.expires_at_ms + 30 * 60 * 1000,
+      extended_once: true,
+    };
+    saveParkedPin(updated);
+    setPin(updated);
+    setToastMsg("Extended stay by +30m (one-time Express Extend)");
+  };
+
+  const handleGateFreeze = () => {
+    if (!pin) return;
+    const updated: SavedSpotPin = {
+      ...pin,
+      gate_frozen: true,
+      expires_at_ms: pin.expires_at_ms + 5 * 60 * 1000,
+    };
+    saveParkedPin(updated);
+    setPin(updated);
   };
 
   // Drag-to-snap mechanics for the mobile bottom sheet header
@@ -1037,8 +1198,8 @@ export default function DriverMapPage({ t }: Props) {
         </div>
 
         <div className="driver-cards-scroll">
-          {isUserInNagpur && (
-            <div className="chips-scroll" style={{ paddingBottom: 2 }}>
+          {!pin && isUserInNagpur && (
+            <div className="chips-scroll" style={{ paddingBottom: 2, flexShrink: 0, minHeight: 36 }}>
               <button
                 className={searchMode === "hub" ? "chip active-blue" : "chip"}
                 onClick={() => setSearchMode("hub")}
@@ -1096,6 +1257,8 @@ export default function DriverMapPage({ t }: Props) {
               t={t}
               onLeaveSpot={handleLeaveSpot}
               onReroute={handleReroute}
+              onExtendOnce={handleExtendOnce}
+              onGateFreeze={handleGateFreeze}
             />
           )}
 
@@ -1209,20 +1372,67 @@ export default function DriverMapPage({ t }: Props) {
                     {t.swipeUpDetailsHint}
                   </button>
 
+                  {focusedBay.parking_type === "On_Street_Side_Lane" && (
+                    <div
+                      style={{
+                        background: "#ECFDF5",
+                        border: "1.5px solid #10B981",
+                        color: "#065F46",
+                        borderRadius: 8,
+                        padding: "5px 9px",
+                        fontSize: 11.5,
+                        fontWeight: 800,
+                      }}
+                    >
+                      🛡️ {t.freeLaneShield}
+                    </div>
+                  )}
+
+                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, padding: "4px 8px", background: "var(--surface-subtle)", borderRadius: 8 }}>
+                    <span className="muted" style={{ fontSize: 11.5, fontWeight: 600 }}>Stay Duration:</span>
+                    <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                      <button
+                        type="button"
+                        className="btn sm"
+                        style={{ padding: "2px 8px", minHeight: 26 }}
+                        onClick={() => setCustomParkMin((m) => Math.max(15, m - 15))}
+                        aria-label="Decrease duration"
+                      >
+                        -15m
+                      </button>
+                      <strong style={{ fontSize: 12, minWidth: 44, textAlign: "center" }}>{customParkMin}m</strong>
+                      <button
+                        type="button"
+                        className="btn sm"
+                        style={{ padding: "2px 8px", minHeight: 26 }}
+                        onClick={() => setCustomParkMin((m) => Math.min(240, m + 15))}
+                        aria-label="Increase duration"
+                      >
+                        +15m
+                      </button>
+                    </div>
+                  </div>
+
                   <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr auto", gap: 8 }}>
                     <a
                       className="btn sm primary-blue"
                       href={`https://www.google.com/maps/dir/?api=1&destination=${focusedBay.entrance_latitude},${focusedBay.entrance_longitude}&travelmode=driving`}
                       target="_blank"
                       rel="noreferrer"
+                      onClick={() => {
+                        const navInfo = { parking_id: focusedBay.parking_id, parking_name: focusedBay.parking_name };
+                        setPendingNavBay(navInfo);
+                        try { localStorage.setItem("sidelane_pending_nav_bay", JSON.stringify(navInfo)); } catch {}
+                        postNavIntent({ parking_id: focusedBay.parking_id, session_token: getOrCreateSessionToken() }).catch(() => {});
+                      }}
                     >
                       <Navigation size={14} /> {t.navigateEntrance}
                     </a>
                     <button
                       className="btn sm primary-emerald"
-                      onClick={() => handleParkHere(focusedBay)}
+                      onClick={() => handleParkHere(focusedBay, customParkMin)}
                     >
-                      <CheckCircle2 size={14} /> {t.parkHere}
+                      <CheckCircle2 size={14} /> {t.parkHere} ({customParkMin}m)
                     </button>
                     <a
                       className="btn sm"
@@ -1291,6 +1501,12 @@ export default function DriverMapPage({ t }: Props) {
                     <div className="row-between" style={{ alignItems: "flex-start" }}>
                       <div style={{ display: "flex", alignItems: "center", gap: 4, flexWrap: "wrap", minWidth: 0 }}>
                         {isRank1 && <span className="badge warn">{t.rank1}</span>}
+                        {b.occupancy_state === "FULL" && (
+                          <span className="badge danger">FULL • {Math.round(b.occupancy_pct ?? 95)}%</span>
+                        )}
+                        {b.occupancy_state === "FILLING" && (
+                          <span className="badge warn">FILLING • {Math.round(b.occupancy_pct ?? 70)}%</span>
+                        )}
                         <span className={b.vehicle_fit === "2W_ONLY" ? "badge teal" : "badge blue"}>
                           {b.vehicle_fit === "2W_ONLY" ? <Bike size={11} /> : <Car size={11} />} {fitLabel}
                         </span>
@@ -1482,6 +1698,36 @@ export default function DriverMapPage({ t }: Props) {
         </div>
 
         <button
+          className={rotateUnlocked ? "btn sm primary-blue map-recenter-desktop" : "btn sm map-recenter-desktop"}
+          onClick={() => {
+            const m = mapRef.current as (L.Map & { setBearing?: (b: number) => void; touchRotate?: { enable: () => void; disable: () => void } }) | null;
+            if (mapBearing !== 0) {
+              if (m?.setBearing) m.setBearing(0);
+              setMapBearing(0);
+              if (m?.touchRotate) m.touchRotate.disable();
+              setRotateUnlocked(false);
+              setToastMsg("Map reset to North (rotation locked for smooth zoom)");
+            } else {
+              const next = !rotateUnlocked;
+              setRotateUnlocked(next);
+              if (m?.touchRotate) {
+                if (next) m.touchRotate.enable();
+                else m.touchRotate.disable();
+              }
+              setToastMsg(next ? "360° map rotation unlocked (2-finger rotate)" : "Map rotation locked for smooth pinch-zoom");
+            }
+          }}
+          aria-label="Compass / Toggle Map Rotation"
+          title={rotateUnlocked ? "Tap to lock rotation / Reset North" : "Tap to unlock 360° rotation"}
+          style={{ bottom: 64, padding: 6 }}
+        >
+          <svg width="20" height="20" viewBox="0 0 24 24" style={{ transform: `rotate(${-mapBearing}deg)`, transition: "transform 0.15s ease" }}>
+            <polygon points="12,2 16,12 12,10 8,12" fill="#DC2626" />
+            <polygon points="12,22 16,12 12,14 8,12" fill="#0F172A" />
+          </svg>
+        </button>
+
+        <button
           className="btn sm map-recenter-desktop"
           onClick={handleRecenter}
           aria-label={t.recenterAria}
@@ -1489,6 +1735,55 @@ export default function DriverMapPage({ t }: Props) {
         >
           <LocateFixed size={16} />
         </button>
+
+        {pendingNavBay && !pin && (
+          <div
+            className="card"
+            style={{
+              position: "absolute",
+              top: 76,
+              left: 12,
+              right: 12,
+              zIndex: 650,
+              background: "#EFF6FF",
+              border: "1.5px solid #2563EB",
+              padding: "8px 12px",
+              display: "flex",
+              flexDirection: "row",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: 8,
+            }}
+          >
+            <span style={{ fontSize: 12, fontWeight: 700, color: "#1E3A8A" }}>
+              Arrived at {pendingNavBay.parking_name}?
+            </span>
+            <div style={{ display: "flex", gap: 6 }}>
+              <button
+                className="btn sm primary-emerald"
+                onClick={() => {
+                  const match = bays.find((b) => b.parking_id === pendingNavBay.parking_id);
+                  if (match) handleParkHere(match, customParkMin);
+                  else {
+                    setPendingNavBay(null);
+                    try { localStorage.removeItem("sidelane_pending_nav_bay"); } catch {}
+                  }
+                }}
+              >
+                I Parked Here
+              </button>
+              <button
+                className="btn sm"
+                onClick={() => {
+                  setPendingNavBay(null);
+                  try { localStorage.removeItem("sidelane_pending_nav_bay"); } catch {}
+                }}
+              >
+                ✕
+              </button>
+            </div>
+          </div>
+        )}
 
         <div
           id="driver-leaflet-map"
@@ -1512,7 +1807,7 @@ export default function DriverMapPage({ t }: Props) {
 
       {detailBay && (
         <LaneDetailModal
-          bay={detailBay}
+          bay={bays.find((b) => b.parking_id === detailBay.parking_id) || detailBay}
           vehicle={vehicle}
           t={t}
           onClose={() => setDetailBay(null)}

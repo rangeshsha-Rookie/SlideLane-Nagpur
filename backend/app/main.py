@@ -7,6 +7,7 @@ from fastapi.staticfiles import StaticFiles
 
 from app.api.v1.analytics import router as analytics_router
 from app.api.v1.auth import router as auth_router
+from app.api.v1.cds import router as cds_router
 from app.api.v1.complaints import router as complaints_router
 from app.api.v1.feedback import router as feedback_router
 from app.api.v1.occupancy import router as occupancy_router
@@ -16,6 +17,7 @@ from app.db.repository import ensure_seed_data, hydrate_store_from_db
 from app.db.session import probe_database
 from app.db.store import store
 from app.services.recommender import rank_parking_candidates
+from app.ws import ws_manager
 
 
 @asynccontextmanager
@@ -47,22 +49,6 @@ for _sv_dir in (_REPO_ROOT / "street_view_images", _REPO_ROOT.parent / "street_v
     if _sv_dir.is_dir():
         app.mount("/street_view_images", StaticFiles(directory=str(_sv_dir)), name="street_view_images")
         break
-
-
-class ZoneConnectionManager:
-    def __init__(self) -> None:
-        self.rooms: dict[str, list[WebSocket]] = {}
-
-    async def connect(self, zone_id: str, ws: WebSocket) -> None:
-        await ws.accept()
-        self.rooms.setdefault(zone_id, []).append(ws)
-
-    def disconnect(self, zone_id: str, ws: WebSocket) -> None:
-        if zone_id in self.rooms and ws in self.rooms[zone_id]:
-            self.rooms[zone_id].remove(ws)
-
-
-ws_manager = ZoneConnectionManager()
 
 
 @app.get("/health")
@@ -119,6 +105,7 @@ app.include_router(occupancy_router)
 app.include_router(complaints_router)
 app.include_router(feedback_router)
 app.include_router(analytics_router)
+app.include_router(cds_router)
 
 
 @app.websocket("/ws/occupancy/{zone_id}")

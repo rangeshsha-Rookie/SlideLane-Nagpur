@@ -63,6 +63,24 @@ const GATE_COPY: Record<"en" | "mr" | "hi", { warn: string; cta: string; footer:
   },
 };
 
+const COUNTER_STICKER_COPY: Record<"en" | "mr" | "hi", { warn: string; cta: string; footer: string }> = {
+  en: {
+    warn: "STAFF ONLY — OVERFLOW BRAKE",
+    cta: "Partner Login Required • Lane {bay} →",
+    footer: "Do Not Scan for Driver Parking • Partner Counter Use Only",
+  },
+  mr: {
+    warn: "फक्त दुकानदार / स्टाफसाठी — ओव्हरफ्लो ब्रेक",
+    cta: "पार्टनर लॉगिन आवश्यक • लेन {bay} →",
+    footer: "ड्रायव्हर पार्किंगसाठी स्कॅन करू नका • फक्त काउंटर वापरासाठी",
+  },
+  hi: {
+    warn: "केवल दुकानदार / स्टाफ के लिए — ओवरफ्लो ब्रेक",
+    cta: "पार्टनर लॉगिन ज़रूरी • लेन {bay} →",
+    footer: "ड्राइवर पार्किंग के लिए स्कैन न करें • केवल काउंटर उपयोग के लिए",
+  },
+};
+
 export default function QrPosterPage() {
   const [zone, setZone] = useState<string>("ZONE-SIT");
   const [format, setFormat] = useState<string>("Pole Board (A3)");
@@ -89,19 +107,19 @@ export default function QrPosterPage() {
       .catch(() => {});
   }, [zone]);
 
+  const activeBay = bayCode.trim() || "SL-CAND-006";
+  const counterCopy = COUNTER_STICKER_COPY[posterLang];
   const copy = isCounterSticker
     ? {
-        warn: "STAFF ONLY — OVERFLOW BRAKE",
-        cta: `Partner Login Required • Lane ${bayCode || "SL-CAND-006"} →`,
-        footer: "Do Not Scan for Driver Parking • Partner Counter Use Only",
+        warn: counterCopy.warn,
+        cta: counterCopy.cta.replace("{bay}", activeBay),
+        footer: counterCopy.footer,
       }
     : isGateSticker
     ? GATE_COPY[posterLang]
     : isStandee
     ? STANDEE_COPY[posterLang]
     : POLE_COPY[posterLang];
-
-  const activeBay = bayCode.trim() || "SL-CAND-006";
   const targetUrl = isCounterSticker
     ? `${window.location.origin}/?tab=verifier&hub=${zone}&bay=${encodeURIComponent(activeBay)}`
     : isGateSticker

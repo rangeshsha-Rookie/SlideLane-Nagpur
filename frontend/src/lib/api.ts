@@ -101,6 +101,46 @@ export async function postDriverEvent(payload: {
   return res.json();
 }
 
+export async function postSpotStillOccupied(payload: {
+  parking_id: string;
+  session_token: string;
+}): Promise<{ status: string; parking_id: string; state: string; occupancy_pct: number }> {
+  const res = await fetch(`${API_BASE}/api/v1/occupancy/spot-still-occupied`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) throw new Error(`Spot occupied error ${res.status}`);
+  return res.json();
+}
+
+export async function postGateBlockAlert(payload: {
+  parking_id: string;
+  bay_code?: string;
+  note?: string;
+}): Promise<{ status: string; parking_id: string; bay_code: string; grace_minutes: number; overstay_timer_frozen: boolean }> {
+  const res = await fetch(`${API_BASE}/api/v1/occupancy/gate-block-alert`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) throw new Error(`Gate alert error ${res.status}`);
+  return res.json();
+}
+
+export async function postNavIntent(payload: {
+  parking_id: string;
+  session_token: string;
+}): Promise<{ status: string; expected_stay_ttl_min: number; driver_reporting_required: boolean }> {
+  const res = await fetch(`${API_BASE}/api/v1/occupancy/nav-intent`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) throw new Error(`Nav intent error ${res.status}`);
+  return res.json();
+}
+
 export async function postOccupancyReport(payload: {
   parking_id: string;
   reported_pct: number;

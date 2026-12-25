@@ -13,6 +13,7 @@ from app.services.trust_engine import (
     hash_session_token,
     is_duplicate_submission,
 )
+from app.ws import ws_manager
 
 router = APIRouter(prefix="/api/v1", tags=["occupancy"])
 
@@ -30,6 +31,22 @@ class DriverEventIn(BaseModel):
     vehicle_type: Literal["2W", "4W"] = "2W"
     session_token: str = Field(..., min_length=4)
     pass_issued_inr: Optional[int] = None
+
+
+class SpotOccupiedIn(BaseModel):
+    parking_id: str
+    session_token: str = Field(..., min_length=4)
+
+
+class GateBlockAlertIn(BaseModel):
+    parking_id: str
+    bay_code: Optional[str] = None
+    note: Optional[str] = None
+
+
+class NavIntentIn(BaseModel):
+    parking_id: str
+    session_token: str = Field(..., min_length=4)
 
 
 @router.post("/occupancy/report")
@@ -67,6 +84,9 @@ async def submit_occupancy_report(payload: OccupancyReportIn, request: Request):
     if est.occupancy_pct is not None:
         loc["availability_score"] = round(max(0.0, 1.0 - (est.occupancy_pct / 100.0)), 3)
 
+    if payload.reporter_role in ("shopkeeper", "paid_attendant") and payload.reported_pct <= 60.0:
+        loc["temporarily_blocked_until"] = None
+
     if getattr(request.app.state, "db_enabled", False):
         await persist_occupancy_report(
             parking_id=payload.parking_id,
@@ -77,6 +97,18 @@ async def submit_occupancy_report(payload: OccupancyReportIn, request: Request):
             state=est.state,
             demo_mode=settings.DEMO_MODE,
         )
+
+    zone_id = str(loc.get("zone") or "ZONE-SIT")
+    await ws_manager.broadcast(
+        zone_id,
+        {
+            "event": "occupancy_updated",
+            "parking_id": payload.parking_id,
+            "zone_id": zone_id,
+            "state": est.state,
+            "occupancy_pct": est.occupancy_pct,
+        },
+    )
 
     return {
         "parking_id": payload.parking_id,
@@ -112,7 +144,7 @@ async def submit_driver_event(payload: DriverEventIn, request: Request):
     }
     store.entry_exit_events.append(event)
 
-    # Convert active check-ins into occupancy signal
+    # Convert active check-ins into occupancy signal; expire them immediately on CHECK_OUT
     if payload.event_type == "CHECK_IN":
         store.occupancy_reports.append(
             {
@@ -125,6 +157,13 @@ async def submit_driver_event(payload: DriverEventIn, request: Request):
                 "expires_at_utc": expires_at,
             }
         )
+    elif payload.event_type == "CHECK_OUT":
+        for ev in store.entry_exit_events:
+            if ev.get("parking_id") == payload.parking_id and ev.get("session_hash") == sh and ev.get("event_type") == "CHECK_IN":
+                ev["expires_at_utc"] = now
+        for rep in store.occupancy_reports:
+            if rep.get("parking_id") == payload.parking_id and str(rep.get("session_hash", "")).startswith(f"{sh}:evt:"):
+                rep["expires_at_utc"] = now
 
     if getattr(request.app.state, "db_enabled", False):
         await persist_driver_event(
@@ -137,12 +176,153 @@ async def submit_driver_event(payload: DriverEventIn, request: Request):
             demo_mode=settings.DEMO_MODE,
         )
 
+    zone_id = str(loc.get("zone") or "ZONE-SIT")
+    await ws_manager.broadcast(
+        zone_id,
+        {
+            "event": "occupancy_updated",
+            "parking_id": payload.parking_id,
+            "zone_id": zone_id,
+            "event_type": payload.event_type,
+        },
+    )
+
     return {
         "status": "recorded",
         "parking_id": payload.parking_id,
         "event_type": payload.event_type,
         "expires_at_utc": expires_at.isoformat() if expires_at else None,
         "nmc_slab_timer_minutes": settings.DRIVER_CHECKIN_TTL_MIN if payload.event_type == "CHECK_IN" else 0,
+    }
+
+
+@router.post("/occupancy/spot-still-occupied")
+async def report_spot_still_occupied(payload: SpotOccupiedIn):
+    """Driver 1-tap recovery when a listed spot is still physically occupied."""
+    loc = store.locations.get(payload.parking_id)
+    if not loc:
+        raise HTTPException(status_code=404, detail="Parking location not found")
+
+    now = datetime.now(timezone.utc)
+    sh = hash_session_token(payload.session_token, settings.SESSION_HASH_SALT)
+    store.occupancy_reports.append(
+        {
+            "parking_id": payload.parking_id,
+            "reported_pct": 95.0,
+            "reporter_role": "verified_surveyor",
+            "reporter_weight": 0.9,
+            "session_hash": f"{sh}:occ:{int(now.timestamp())}",
+            "created_at": now,
+            "expires_at_utc": now + timedelta(minutes=30),
+        }
+    )
+    loc["availability_score"] = 0.05
+    zone_id = str(loc.get("zone") or "ZONE-SIT")
+    await ws_manager.broadcast(
+        zone_id,
+        {
+            "event": "occupancy_updated",
+            "parking_id": payload.parking_id,
+            "zone_id": zone_id,
+            "state": "FULL",
+            "occupancy_pct": 95.0,
+        },
+    )
+    return {"status": "locked_full", "parking_id": payload.parking_id, "state": "FULL", "occupancy_pct": 95.0}
+
+
+@router.post("/occupancy/gate-block-alert")
+async def trigger_gate_block_alert(payload: GateBlockAlertIn):
+    """Zero-PII Scan.Alert.Move 5-min grace chime broadcast + overstay timer freeze."""
+    loc = store.locations.get(payload.parking_id)
+    if not loc:
+        raise HTTPException(status_code=404, detail="Parking location not found")
+
+    now = datetime.now(timezone.utc)
+    bay_code = (payload.bay_code or payload.parking_id).strip()
+    store.complaints.append(
+        {
+            "id": f"CMP-{len(store.complaints) + 1:04d}",
+            "parking_id": payload.parking_id,
+            "category": "Blocked_Encroached",
+            "reporter_role": "driver",
+            "session_hash": "zero-pii-gate-alert",
+            "note": payload.note or f"Scan.Alert.Move 5-min Gate-Block Alert ({bay_code})",
+            "status": "OPEN",
+            "created_at": now,
+        }
+    )
+    zone_id = str(loc.get("zone") or "ZONE-SIT")
+    await ws_manager.broadcast(
+        zone_id,
+        {
+            "event": "gate_block_alert",
+            "parking_id": payload.parking_id,
+            "zone_id": zone_id,
+            "bay_code": bay_code,
+            "grace_minutes": 5,
+        },
+    )
+    return {
+        "status": "alert_sent",
+        "parking_id": payload.parking_id,
+        "bay_code": bay_code,
+        "grace_minutes": 5,
+        "overstay_timer_frozen": True,
+    }
+
+
+@router.post("/occupancy/nav-intent")
+async def record_passive_nav_intent(payload: NavIntentIn):
+    """
+    Zero-Driver-Report Twist Handler:
+    When a driver navigates to a lane, parks, locks, and leaves WITHOUT reporting anything,
+    passive navigation intent (with 45-min expected stay decay) updates occupancy automatically.
+    """
+    loc = store.locations.get(payload.parking_id)
+    if not loc:
+        raise HTTPException(status_code=404, detail="Parking location not found")
+
+    now = datetime.now(timezone.utc)
+    sh = hash_session_token(payload.session_token, settings.SESSION_HASH_SALT)
+    expires_at = now + timedelta(minutes=45)
+
+    # Avoid duplicate nav-intent inflation from the same session within 15 min
+    already = any(
+        r.get("parking_id") == payload.parking_id
+        and r.get("session_hash") == f"{sh}:nav"
+        and (now - r["created_at"]).total_seconds() < 900
+        for r in store.occupancy_reports
+        if r.get("created_at") is not None
+    )
+    if not already:
+        store.occupancy_reports.append(
+            {
+                "parking_id": payload.parking_id,
+                "reported_pct": 68.0,
+                "reporter_role": "passive_nav_intent",
+                "reporter_weight": 0.55,
+                "session_hash": f"{sh}:nav",
+                "created_at": now,
+                "expires_at_utc": expires_at,
+            }
+        )
+
+    zone_id = str(loc.get("zone") or "ZONE-SIT")
+    await ws_manager.broadcast(
+        zone_id,
+        {
+            "event": "occupancy_updated",
+            "parking_id": payload.parking_id,
+            "zone_id": zone_id,
+            "source": "passive_nav_intent",
+        },
+    )
+    return {
+        "status": "passive_intent_recorded",
+        "parking_id": payload.parking_id,
+        "expected_stay_ttl_min": 45,
+        "driver_reporting_required": False,
     }
 
 

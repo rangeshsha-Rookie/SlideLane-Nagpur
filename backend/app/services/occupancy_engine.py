@@ -68,6 +68,7 @@ def estimate_occupancy(
 
     weighted_sum = 0.0
     weight_total = 0.0
+    latest_staff: Optional[tuple[datetime, float, float]] = None
 
     for rep in reports:
         exp = rep.get("expires_at_utc")
@@ -85,11 +86,26 @@ def estimate_occupancy(
             continue
         pct = max(0.0, min(100.0, float(pct)))
 
-        w = compute_decay_weight(age_min, half_life_min) * float(
-            rep.get("reporter_weight", 0.7)
-        )
+        rep_weight = float(rep.get("reporter_weight", 0.7))
+        if rep.get("reporter_role") in ("shopkeeper", "paid_attendant") and age_min <= 15.0:
+            if latest_staff is None or created_at >= latest_staff[0]:
+                latest_staff = (created_at, pct, rep_weight)
+
+        w = compute_decay_weight(age_min, half_life_min) * rep_weight
         weighted_sum += pct * w
         weight_total += w
+
+    if latest_staff is not None:
+        _, staff_pct, staff_weight = latest_staff
+        est_pct = round(staff_pct, 1)
+        confidence = round(min(1.0, max(staff_weight, 0.85)), 2)
+        return OccupancyEstimate(
+            est_pct,
+            classify_occupancy_state(est_pct, previous_state),
+            confidence,
+            False,
+            False,
+        )
 
     if weight_total <= 0.0:
         if hourly_prior_pct is not None:
